@@ -1,0 +1,352 @@
+.wrap {
+  width: min(1110px, 88%);
+  margin: 0 auto;
+}
+.bar,
+nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.mast .bar {
+  min-height: 82px;
+  gap: 1rem;
+}
+nav {
+  gap: clamp(1.25rem, 3vw, 2.7rem);
+}
+nav a {
+  font-size: 0.93rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+nav a:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.57rem 0.98rem;
+  border-radius: 0.65rem;
+  border: 1px solid #a7c7d1;
+}
+.contact:hover {
+  background: var(--pale);
+  text-decoration: none;
+}
+.skip {
+  position: absolute;
+  transform: translateY(-120%);
+  background: white;
+  padding: 0.6rem;
+  z-index: 5;
+}
+.skip:focus {
+  transform: none;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(112deg, #f1f8f8 25%, #e2f4f6 98%);
+}
+.hero-layout {
+  display: grid;
+  grid-template-columns: 1.06fr 1fr;
+  align-items: center;
+  gap: clamp(2rem, 4vw, 5rem);
+  padding: clamp(3.4rem, 5vw, 5rem) 0;
+}
+.eyebrow {
+  font: 700 0.77rem/1.3 var(--heading);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 0.68rem;
+}
+.eyebrow span {
+  background: var(--leaf);
+  width: 13px;
+  height: 13px;
+  transform: rotate(-16deg);
+}
+h1 {
+  margin: 1.15rem 0 1.2rem;
+  font-size: clamp(2.4rem, 4.35vw, 3.8rem);
+  line-height: 1.085;
+  letter-spacing: -0.055em;
+  font-weight: 740;
+}
+h1 span {
+  color: var(--blue);
+  display: block;
+}
+.intro > p {
+  font-size: clamp(1rem, 1.3vw, 1.14rem);
+  color: var(--muted);
+  max-width: 28em;
+  line-height: 1.7;
+}
+.intro .button {
+  margin-top: 1.8rem;
+}
+.intro small {
+  display: block;
+  margin-top: 1.1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.example {
+  position: relative;
+}
+.example::before,
+.example::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  border-radius: 8%;
+}
+.example::before {
+  width: 96%;
+  height: 89%;
+  transform: rotate(8deg);
+  background: #c5e7ee;
+  left: 8%;
+  top: 1%;
+}
+.example::after {
+  width: 26%;
+  aspect-ratio: 1;
+  transform: rotate(-18deg);
+  background: #bfd96e;
+  left: -4%;
+  bottom: 11%;
+}
+.sample-card {
+  background: white;
+  border: 1px solid #d5e7e9;
+  border-radius: 1.25rem;
+  box-shadow: 0 12px 32px #003d4c10;
+}
+.sample-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 1.02rem 1.6rem;
+  gap: 0.8rem;
+}
+.sample-head h2 {
+  font-size: 1.05rem;
+  font-weight: 680;
+}
+.sheet {
+  border-radius: 0 0 1.25rem 1.25rem;
+  padding: 1.5rem 1.65rem;
+  min-height: 330px;
+}
+.sheet details {
+  margin-top: 0.75rem;
+}
+.sheet summary {
+  font-size: 0.82rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--blue);
+}
+.caption {
+  color: #4a636e;
+  margin-top: 1rem;
+  font-size: 0.82rem;
+  text-align: center;
+}
+.steps,
+.help {
+  padding-block: 4.5rem 5rem;
+}
+.steps h2,
+.help h2 {
+  font-size: clamp(1.85rem, 3vw, 2.35rem);
+}
+.steps ol {
+  list-style: none;
+  padding: 0;
+  margin-top: 2.2rem;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(1.75rem, 4vw, 4.5rem);
+}
+.steps li {
+  position: relative;
+}
+.steps .pictogram {
+  background: #e5f4f6;
+  color: var(--blue);
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 0.9rem;
+  font-size: 1.35rem;
+}
+.steps li:nth-child(2) .pictogram {
+  background: #ebf4d2;
+  color: #486222;
+}
+.steps h3 {
+  font-size: 1.13rem;
+  margin: 1.05rem 0 0.65rem;
+}
+.steps p,
+.help p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+.help {
+  background: #f4f9fa;
+}
+.help-layout {
+  display: grid;
+  grid-template-columns: 0.8fr 1.45fr;
+  gap: 4rem;
+}
+.help p {
+  margin-top: 1rem;
+}
+.help a {
+  font-weight: 600;
+}
+.questions details {
+  border-bottom: 1px solid #cedfe2;
+  padding: 1.15rem 0;
+}
+.questions details:first-child {
+  padding-top: 0.35rem;
+}
+.questions summary {
+  font-weight: 650;
+  font-size: 1.04rem;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 1.5rem;
+  justify-content: space-between;
+}
+.questions summary::-webkit-details-marker {
+  display: none;
+}
+.questions summary::after {
+  content: '+';
+  font-weight: 400;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--blue);
+}
+.questions details[open] summary::after {
+  content: '−';
+}
+footer {
+  min-height: 82px;
+  font-size: 0.9rem;
+}
+footer span {
+  font-weight: 650;
+}
+@media (max-width: 920px) {
+  .hero-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sheet {
+    padding: 1.1rem;
+  }
+  .sample-head {
+    padding: 0.9rem 1rem;
+  }
+  .help-layout {
+    grid-template-columns: 1fr 1.5fr;
+    gap: 2.5rem;
+  }
+  .options button {
+    padding-inline: 0.65rem;
+  }
+}
+@media (max-width: 760px) {
+  .wrap {
+    width: min(91%, 560px);
+  }
+  .mast .bar {
+    min-height: 68px;
+  }
+  nav a:not(.contact) {
+    display: none;
+  }
+  .wordmark {
+    font-size: 1.1rem;
+    gap: 0.4rem;
+  }
+  .wordmark img {
+    width: 32px;
+    height: 32px;
+  }
+  .contact {
+    font-size: 0.82rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .hero-layout,
+  .steps ol,
+  .help-layout {
+    grid-template-columns: 1fr;
+    gap: 2.2rem;
+  }
+  .hero-layout,
+  .steps,
+  .help {
+    padding-block: 3rem;
+  }
+  h1 {
+    font-size: clamp(2rem, 8.5vw, 3rem);
+  }
+  .intro .button {
+    margin-top: 1.2rem;
+  }
+  .sample-head h2 {
+    font-size: 0.96rem;
+  }
+  .sample-head {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .steps li {
+    padding-left: 3.85rem;
+  }
+  .steps .pictogram {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .steps h3 {
+    margin-top: 0;
+  }
+  .steps ol {
+    margin-top: 1.75rem;
+  }
+}
+@media (max-width: 360px) {
+  .contact svg {
+    display: none;
+  }
+  .wordmark {
+    font-size: 1rem;
+  }
+  .sample-head {
+    padding: 0.6rem;
+  }
+  .options button {
+    padding-inline: 0.5rem;
+  }
+}

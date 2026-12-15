@@ -1,0 +1,1 @@
+"use strict";(()=>{var r=document.querySelectorAll("[data-choice]");for(let e of r)e.addEventListener("click",()=>{var o;for(let t of r){let n=t===e;t.setAttribute("aria-pressed",String(n));let c=document.getElementById((o=t.dataset.choice)!=null?o:"");c&&(c.hidden=!n)}});})();

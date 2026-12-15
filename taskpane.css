@@ -1,0 +1,236 @@
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-size: 0.91rem;
+}
+header,
+footer,
+.preview-head,
+.actions,
+.refresh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+header {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.wordmark {
+  font-size: 1.04rem;
+  gap: 0.5rem;
+}
+.refresh {
+  gap: 0.28rem;
+  font-size: 0.83rem;
+  color: var(--blue);
+  font-weight: 600;
+  min-height: 34px;
+}
+.refresh:hover,
+.retry:hover {
+  text-decoration: underline;
+}
+main {
+  flex: 1;
+  padding: 1.2rem 1rem 0;
+}
+h1 {
+  font-size: clamp(1.2rem, 6.6vw, 1.56rem);
+  margin-bottom: 0.85rem;
+}
+h2 {
+  font-size: 0.94rem;
+  letter-spacing: -0.02em;
+}
+.state {
+  display: flex;
+  gap: 0.65rem;
+  align-items: baseline;
+  margin-bottom: 1rem;
+  background: var(--pale);
+  padding: 0.8rem;
+  border-radius: 0.65rem;
+  font-size: 0.87rem;
+  line-height: 1.55;
+}
+.state[data-tone='error'],
+#issues {
+  background: #fff4db;
+  color: #684619;
+}
+.state[data-tone='success'] {
+  background: #eef7dd;
+  color: #325219;
+}
+.indicator {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  flex: none;
+  background: var(--blue);
+}
+.state[data-tone='success'] .indicator {
+  background: #568315;
+}
+.state[data-tone='error'] .indicator {
+  background: #ae710e;
+}
+.state[data-tone='loading'] .indicator {
+  background: transparent;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid #9ccccf;
+  border-top-color: var(--blue);
+  animation: spin 0.85s infinite linear;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state[data-tone='loading'] .indicator {
+    animation: none;
+  }
+}
+.actions {
+  justify-content: flex-start;
+  margin-bottom: 1rem;
+}
+.actions:has(> [hidden] + [hidden]) {
+  display: none;
+}
+.retry {
+  color: var(--blue);
+  font-weight: 600;
+  padding: 0.6rem;
+}
+.options {
+  width: 100%;
+}
+.options button {
+  padding: 0.45rem 0.32rem;
+  font-size: 0.83rem;
+}
+.options button:first-child {
+  flex: 1.5;
+}
+#advice {
+  color: var(--muted);
+  font-size: 0.83rem;
+  margin: 0.6rem 0 1rem;
+  line-height: 1.5;
+}
+#issues {
+  padding: 0.9rem;
+  font-size: 0.83rem;
+  border-radius: 0.6rem;
+  margin: 1rem 0;
+}
+#issues ul {
+  padding-left: 1rem;
+}
+#issues li {
+  margin-top: 0.4rem;
+}
+.preview-head {
+  padding: 0.2rem 0 0.58rem;
+}
+#variant {
+  padding: 0.18rem 0.6rem;
+  border-radius: 2rem;
+  background: #e9f4f7;
+  font-weight: 600;
+  font-size: 0.77rem;
+}
+.sheet {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.9rem;
+  max-height: max(210px, 47vh);
+  overflow: auto;
+  white-space: normal;
+}
+.sheet.plain {
+  white-space: pre-wrap;
+  font-size: 0.87rem;
+  color: #21292e;
+}
+.sheet .doe-table {
+  margin-block: 0.6rem;
+}
+.sheet .doe-legal font {
+  font-size: 0.68rem;
+}
+.insert-bar {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  padding: 1rem 0;
+}
+.insert-bar .button {
+  width: 100%;
+  padding-inline: 0.48rem;
+  gap: 0.55rem;
+}
+footer {
+  border-top: 1px solid var(--line);
+  padding: 1rem;
+  font-size: 0.82rem;
+}
+@media (max-width: 290px) {
+  header,
+  main,
+  footer {
+    padding-inline: 0.7rem;
+  }
+  .insert-bar svg {
+    display: none;
+  }
+  .options {
+    flex-wrap: wrap;
+  }
+  .options button:first-child {
+    flex-basis: 100%;
+  }
+  .sheet {
+    padding: 0.55rem;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f1f8fb;
+    --line: #426270;
+    --paper: #142e38;
+    --muted: #c0d8df;
+    --pale: #244555;
+    --blue: #83d9fe;
+    --blue-hover: #bcf3ff;
+  }
+  .wordmark img {
+    background: white;
+    border-radius: 5px;
+    padding: 2px;
+  }
+  .button,
+  .button:hover {
+    color: #103e52;
+  }
+  .insert-bar {
+    background: var(--paper);
+  }
+  .options,
+  .options button,
+  .options button[aria-pressed='true'],
+  #variant,
+  .sheet {
+    color: #004259;
+  }
+  .sheet .doe-signature {
+    color-scheme: light;
+  }
+}

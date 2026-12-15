@@ -1,1 +1,80 @@
-<!doctype html><html><head><meta charset="UTF-8"/><meta http-equiv="X-UA-Compatible" content="IE=Edge"/><meta name="viewport" content="width=device-width,initial-scale=1"><title>Contoso Task Pane Add-in</title><script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script><link rel="stylesheet" href="https://res-1.cdn.office.net/files/fabric-cdn-prod_20230815.002/office-ui-fabric-core/11.1.0/css/fabric.min.css"/><link href="./92837071b44468a99ae8.css" rel="stylesheet"/><script defer="defer" src="./polyfill.js"></script><script defer="defer" src="./taskpane.js"></script></head><body class="ms-font-m ms-welcome ms-Fabric"><header class="ms-welcome__header ms-bgColor-neutralLighter"><img width="90" height="90" src="./assets/logo-filled.png" alt="Contoso" title="Contoso"/><h1 class="ms-font-su">Welcome</h1></header><section id="sideload-msg" class="ms-welcome__main"><h2 class="ms-font-xl">Please <a target="_blank" href="https://learn.microsoft.com/office/dev/add-ins/testing/test-debug-office-add-ins#sideload-an-office-add-in-for-testing">sideload</a> your add-in to see app body.</h2></section><main id="app-body" class="ms-welcome__main" style="display:none"><h2 class="ms-font-xl">Discover what Office Add-ins can do for you today!</h2><ul class="ms-List ms-welcome__features"><li class="ms-ListItem"><i class="ms-Icon ms-Icon--Ribbon ms-font-xl"></i> <span class="ms-font-m">Achieve more with Office integration</span></li><li class="ms-ListItem"><i class="ms-Icon ms-Icon--Unlock ms-font-xl"></i> <span class="ms-font-m">Unlock features and functionality</span></li><li class="ms-ListItem"><i class="ms-Icon ms-Icon--Design ms-font-xl"></i> <span class="ms-font-m">Create and visualize like a pro</span></li></ul><p class="ms-font-l">Modify the source files, then click <b>Run</b>.</p><div role="button" id="run" class="ms-welcome__action ms-Button ms-Button--hero ms-font-xl"><span class="ms-Button-label">Run</span></div><p><label id="item-subject"></label></p></main></body></html>
+<!doctype html>
+<html lang="nl-BE">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self' https://appsforoffice.microsoft.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://graph.microsoft.com https://login.microsoftonline.com https://appsforoffice.microsoft.com; frame-src 'self' https://login.microsoftonline.com" />
+    <title>De Oever Handtekeningen</title>
+    <link rel="icon" href="assets/icon-64.png" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="taskpane.css" />
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+    <script src="taskpane.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wordmark"><img width="32" height="32" alt="" src="assets/icon-64.png" />De Oever</div>
+      <button id="refresh" class="refresh" hidden>
+        <svg aria-hidden="true" class="icon" viewBox="0 0 24 24">
+          <path d="M20 5v6h-6m6 0a8 8 0 1 0-1.6 6.1" />
+        </svg>
+        Vernieuwen
+      </button>
+    </header>
+    <main>
+      <h1>Handtekeningen</h1>
+      <div
+        id="state"
+        class="state"
+        data-tone="loading"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        <span class="indicator" aria-hidden="true"></span>
+        <p id="status">We maken verbinding met Outlook…</p>
+      </div>
+      <div class="actions">
+        <button class="button" id="connect" hidden>Aanmelden</button>
+        <button class="retry" id="retry" hidden>Opnieuw proberen</button>
+      </div>
+      <section id="editor" aria-label="Handtekening kiezen" hidden>
+        <div class="options" role="group" aria-label="Versie van de handtekening">
+          <button type="button" data-choice="auto" aria-pressed="true">Automatisch</button>
+          <button type="button" data-choice="internal" aria-pressed="false">Intern</button>
+          <button type="button" data-choice="external" aria-pressed="false">Extern</button>
+        </div>
+        <p id="advice"></p>
+        <div id="issues" hidden>
+          <h2>Controleer je gegevens</h2>
+          <ul id="warnings"></ul>
+        </div>
+        <div class="preview-head">
+          <h2>Voorbeeld</h2>
+          <span id="variant"></span>
+        </div>
+        <div
+          id="preview"
+          class="sheet"
+          tabindex="0"
+          role="region"
+          aria-label="Voorbeeld van je handtekening"
+        ></div>
+        <div class="insert-bar">
+          <button id="insert" class="button">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
+              <path d="m18 3 3 3-10 10-4 1 1-4z" /></svg
+            >Handtekening invoegen
+          </button>
+        </div>
+      </section>
+      <noscript>Schakel JavaScript in om deze toepassing te gebruiken.</noscript>
+    </main>
+    <footer>
+      <a href="https://b1ts-admin.github.io/Outlook-Signature-De-Oever/#vragen" target="_blank" rel="noopener noreferrer">Hulp en privacy</a>
+      <a href="mailto:icthelpdesk@deoever.be">ICT-helpdesk</a>
+    </footer>
+  </body>
+</html>
