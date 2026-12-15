@@ -1,0 +1,20 @@
+<Resources>
+  <bt:Images>
+    <bt:Image id="Icon.16" DefaultValue="{{BASE}}assets/icon-16.png"/>
+    <bt:Image id="Icon.32" DefaultValue="{{BASE}}assets/icon-32.png"/>
+    <bt:Image id="Icon.80" DefaultValue="{{BASE}}assets/icon-80.png"/>
+  </bt:Images>
+  <bt:Urls>
+    <bt:Url id="Pane.Url" DefaultValue="{{BASE}}taskpane.html"/>
+    <bt:Url id="Commands.Url" DefaultValue="{{BASE}}commands.html"/>
+    <bt:Url id="Events.Html" DefaultValue="{{BASE}}runtime.html"/>
+    <bt:Url id="Events.Js" DefaultValue="{{BASE}}events.js"/>
+  </bt:Urls>
+  <bt:ShortStrings>
+    <bt:String id="Group.Label" DefaultValue="De Oever"/>
+    <bt:String id="Pane.Label" DefaultValue="Handtekeningen"/>
+  </bt:ShortStrings>
+  <bt:LongStrings>
+    <bt:String id="Pane.Description" DefaultValue="Bekijk, vernieuw of voeg je handtekening van De Oever in."/>
+  </bt:LongStrings>
+</Resources>

@@ -1,0 +1,6 @@
+package-lock.json
+.vscode/
+dist/
+build/
+coverage/
+node_modules/

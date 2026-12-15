@@ -1,35 +1,173 @@
-name: Build and Deploy to GitHub Pages
-
+name: Publish GitHub Pages
 on:
   push:
-    branches: [ main ] # Triggert zodra je naar main pusht
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: publish-pages
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  tests:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+
+  site:
+    needs: tests
     runs-on: ubuntu-latest
-
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      mode: ${{ steps.info.outputs.mode }}
+      base: ${{ steps.info.outputs.base }}
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
+      - name: Detect the configured Pages source and public URL
+        id: info
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          site=$(gh api "repos/$GITHUB_REPOSITORY/pages")
+          mode=$(jq -er '.build_type' <<< "$site")
+          base=$(jq -er '.html_url' <<< "$site")
+          case "$mode" in
+            legacy)
+              jq -e '.source.branch == "gh-pages" and .source.path == "/"' <<< "$site" > /dev/null || {
+                echo "Branch deployment requires gh-pages at /." >&2
+                exit 1
+              }
+              ;;
+            workflow) ;;
+            *) echo "Unsupported Pages configuration." >&2; exit 1 ;;
+          esac
+          printf 'mode=%s\nbase=%s\n' "$mode" "$base" >> "$GITHUB_OUTPUT"
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: 20
-        cache: 'npm'
+  build:
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Build with public application identifiers
+        env:
+          PUBLIC_BASE_URL: ${{ needs.site.outputs.base }}
+          ENTRA_TENANT_ID: ${{ vars.ENTRA_TENANT_ID }}
+          ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+        run: |
+          if [[ -z "$ENTRA_CLIENT_ID" && -z "$ENTRA_TENANT_ID" ]]; then
+            echo "::warning::Both public Entra variables are unset. Publishing setup-pending mode."
+            npm run build
+          else
+            npm run build:release
+          fi
+          test -s dist/.well-known/microsoft-officeaddins-allowed.json
+          test -f dist/.nojekyll
+          test -s dist/manifest.xml
+      - name: Prepare the Pages artifact including the hidden allowlist
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+          include-hidden-files: true
 
-    - name: Install Dependencies
-      run: npm ci
+  publish:
+    needs: [site, build]
+    if: needs.site.outputs.mode == 'workflow'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-    - name: Build Project (TypeScript to JS)
-      run: npm run build
-      # Webpack genereert nu de 'dist/' map op de runner
+  branch:
+    needs: [site, build]
+    if: needs.site.outputs.mode == 'legacy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      pages: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: published
+      - name: Download the checked Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name github-pages --dir site
+          mkdir unpacked
+          tar --extract --file site/artifact.tar --directory unpacked
+          test -f unpacked/.nojekyll
+          test -s unpacked/.well-known/microsoft-officeaddins-allowed.json
+          test -s unpacked/events.js
+      - name: Update the existing generated branch and request a Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rsync -a --delete --exclude=.git/ unpacked/ published/
+          cd published
+          git add -f -A -- .
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Publish $GITHUB_SHA"
+            git push origin HEAD:gh-pages
+          fi
+          # Push events created with GITHUB_TOKEN don't trigger a branch Pages build.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
 
-    - name: Deploy to GitHub Pages
-      uses: JamesIves/github-pages-deploy-action@v4
-      with:
-        folder: dist # De inhoud van de dist-map wordt naar de 'gh-pages' branch gepusht
-        branch: gh-pages
+  verify:
+    needs: [site, build, publish, branch]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.publish.result == 'success' || needs.branch.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Compare the public deployment to the artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIC_BASE_URL: ${{ needs.site.outputs.base }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name github-pages --dir site
+          mkdir dist
+          tar --extract --file site/artifact.tar --directory dist
+          flags=()
+          [[ "$PUBLIC_BASE_URL" =~ ^https://[^/]+/[^/]+/?$ ]] && flags+=(--project)
+          for attempt in {1..20}; do
+            if node scripts/verify-site.ts "$PUBLIC_BASE_URL" "${flags[@]}" 2> "$RUNNER_TEMP/verify.log"; then
+              exit 0
+            fi
+            echo "Waiting for Pages caches to update ($attempt/20)"
+            sleep 30
+          done
+          cat "$RUNNER_TEMP/verify.log" >&2
+          exit 1

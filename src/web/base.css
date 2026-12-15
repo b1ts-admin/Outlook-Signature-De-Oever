@@ -1,0 +1,181 @@
+@font-face {
+  font-family: Montserrat;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('assets/montserrat.woff2') format('woff2');
+}
+:root {
+  --ink: #003f55;
+  --blue: #006f9b;
+  --blue-hover: #005674;
+  --leaf: #a9cc54;
+  --muted: #435d67;
+  --line: #d7e5e8;
+  --pale: #eff8f9;
+  --paper: #fff;
+  --heading: Montserrat, 'Segoe UI', Arial, sans-serif;
+  color-scheme: light;
+  font:
+    100%/1.55 'Segoe UI',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure {
+  margin: 0;
+}
+[hidden] {
+  display: none !important;
+}
+a {
+  color: var(--blue);
+  text-underline-offset: 0.22em;
+}
+a:hover {
+  color: var(--blue-hover);
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.58;
+  cursor: wait;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--heading);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+}
+strong {
+  font-weight: 700;
+}
+svg.icon {
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.button {
+  display: inline-flex;
+  gap: 0.8rem;
+  align-items: center;
+  justify-content: center;
+  background: var(--blue);
+  color: white;
+  text-decoration: none;
+  padding: 0.8rem 1.35rem;
+  border-radius: 0.65rem;
+  font-weight: 650;
+}
+.button:hover {
+  color: white;
+  background: var(--blue-hover);
+}
+:focus-visible {
+  outline: 3px solid #9a5700;
+  outline-offset: 4px;
+}
+.wordmark {
+  font: 750 1.3rem/1.1 var(--heading);
+  letter-spacing: -0.042em;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+}
+.options {
+  display: flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 0.65rem;
+  background: #eaf2f4;
+}
+.options button {
+  flex: 1;
+  min-height: 34px;
+  padding: 0.3rem 0.9rem;
+  font-size: 0.87rem;
+  line-height: 1.25;
+  border-radius: 0.45rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.options button[aria-pressed='true'] {
+  color: var(--blue-hover);
+  background: white;
+  box-shadow: 0 1px 5px #00344a21;
+}
+.options button:hover {
+  color: var(--blue);
+}
+.sheet {
+  word-break: normal;
+  overflow-wrap: anywhere;
+  color-scheme: light;
+  background: white;
+}
+.sheet .doe-signature {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  line-height: 1.45;
+}
+.sheet .doe-banner {
+  max-width: 100%;
+  height: auto;
+}
+.sheet .doe-table {
+  width: 100%;
+}
+.sheet .doe-notice font {
+  font-size: 0.67rem;
+  text-align: start;
+  color: #53636b;
+}
+.sheet .doe-notice {
+  text-align: start;
+}
+.sheet .doe-legal font {
+  font-size: 0.69rem;
+}
+.sheet a {
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  button,
+  .button,
+  .sample-card {
+    border: 1px solid ButtonText;
+  }
+  .options button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
