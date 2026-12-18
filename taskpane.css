@@ -38,9 +38,101 @@ main {
   flex: 1;
   padding: 1.2rem 1rem 0;
 }
+.page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  margin-bottom: 0.85rem;
+}
 h1 {
   font-size: clamp(1.2rem, 6.6vw, 1.56rem);
-  margin-bottom: 0.85rem;
+}
+.edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--blue);
+  font-size: 0.84rem;
+  font-weight: 600;
+  min-height: 32px;
+}
+.edit:hover {
+  text-decoration: underline;
+}
+.hint {
+  font-size: 0.83rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+#audience-tip {
+  margin: -0.55rem 0 1rem;
+}
+fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+#preferences label {
+  display: block;
+  min-width: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin: 0.9rem 0 0.25rem;
+}
+#preferences :is(select, input, textarea) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  font-weight: 400;
+  border: 1px solid #809fa9;
+  border-radius: 0.45rem;
+  margin-top: 0.3rem;
+  padding: 0.5rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+#preferences textarea {
+  resize: vertical;
+}
+#preferences ::placeholder {
+  color: var(--muted);
+}
+.absence {
+  margin: 1.3rem 0 0.9rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+.absence legend {
+  font-size: 0.89rem;
+  font-weight: 700;
+  padding-inline: 0.25rem;
+}
+.period {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+.save-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  background: var(--paper);
+  padding: 1rem 0;
+}
+.save-bar .button {
+  flex: 1;
+}
+@media (max-width: 335px) {
+  .period {
+    display: block;
+  }
 }
 h2 {
   font-size: 0.94rem;
@@ -261,6 +353,7 @@ footer {
 }
 @media (prefers-color-scheme: dark) {
   :root {
+    color-scheme: dark;
     --ink: #f1f8fb;
     --line: #426270;
     --paper: #142e38;
