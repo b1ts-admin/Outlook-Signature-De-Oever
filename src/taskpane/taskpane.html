@@ -23,7 +23,18 @@
       </button>
     </header>
     <main>
-      <h1>Handtekeningen</h1>
+      <div class="page-heading">
+        <h1 id="page-title" tabindex="-1">Handtekeningen</h1>
+        <button id="edit" type="button" class="edit" aria-controls="preferences" hidden>
+          <svg aria-hidden="true" class="icon" viewBox="0 0 24 24">
+            <path d="M3 6h5m5 0h8M3 12h10m5 0h3M3 18h3m5 0h10" />
+            <circle cx="10.5" cy="6" r="2.5" />
+            <circle cx="15.5" cy="12" r="2.5" />
+            <circle cx="8.5" cy="18" r="2.5" />
+          </svg>
+          Mijn instellingen
+        </button>
+      </div>
       <div
         id="state"
         class="state"
@@ -39,6 +50,89 @@
         <button class="button" id="connect" hidden>Aanmelden</button>
         <button class="retry" id="retry" hidden>Opnieuw proberen</button>
       </div>
+      <form id="preferences" aria-labelledby="page-title" autocomplete="off" novalidate hidden>
+        <p id="review-settings" class="state" data-tone="error" hidden></p>
+        <p class="hint">
+          Deze aanvullingen gelden alleen voor je eigen handtekening. Laat weg wat je niet wilt tonen.
+        </p>
+        <fieldset id="preference-fields">
+          <label>
+            Wie mag je aanvullingen zien?
+            <select id="pref-audience">
+              <option value="Intern">Alleen collega’s</option>
+              <option value="Extern">Bij externe ontvangers</option>
+              <option value="Beide">Iedereen</option>
+            </select>
+          </label>
+          <p class="hint">
+            Bij één externe of onbekende ontvanger geldt de externe versie. Controleer je handtekening
+            als je de ontvangers wijzigt.
+          </p>
+          <label data-feature="hours">
+            Werkuren
+            <input
+              id="pref-hours"
+              type="text"
+              maxlength="120"
+              placeholder="Maandag tot donderdag, 9 tot 17 uur"
+            />
+          </label>
+          <label data-feature="bookings">
+            Link naar Microsoft Bookings
+            <input
+              id="pref-bookings"
+              type="url"
+              maxlength="2048"
+              placeholder="https://outlook.office.com/book/…"
+              spellcheck="false"
+            />
+          </label>
+          <label data-feature="note">
+            Korte mededeling
+            <textarea
+              id="pref-note"
+              maxlength="180"
+              rows="2"
+              placeholder="Maximaal 180 tekens"
+            ></textarea>
+          </label>
+          <fieldset class="absence" data-feature="absence">
+            <legend>Tijdelijke afwezigheid</legend>
+            <p class="hint">
+              De melding verschijnt alleen in deze periode. Zonder uren geldt de volledige dag. We
+              gebruiken de Belgische tijd.
+            </p>
+            <div class="period">
+              <label>Van<input type="date" id="pref-start" min="2000-01-01" max="2099-12-31" /></label>
+              <label>Beginuur<input type="time" id="pref-start-time" /></label>
+            </div>
+            <div class="period">
+              <label
+                >Tot en met<input type="date" id="pref-end" min="2000-01-01" max="2099-12-31"
+              /></label>
+              <label>Einduur<input type="time" id="pref-end-time" /></label>
+            </div>
+            <label>
+              Eigen afwezigheidsmelding
+              <textarea
+                rows="2"
+                id="pref-absence"
+                maxlength="180"
+                placeholder="Laat leeg voor de standaardmelding met de datums"
+              ></textarea>
+            </label>
+            <button type="button" class="edit" id="clear-period">Afwezigheid wissen</button>
+          </fieldset>
+        </fieldset>
+        <p class="hint">
+          Je instellingen worden bewaard in SharePoint van De Oever. Gebruik alleen werkgegevens. Je
+          automatische antwoorden in Outlook blijven ongewijzigd.
+        </p>
+        <div class="save-bar">
+          <button type="submit" class="button" id="save">Opslaan</button>
+          <button type="button" class="retry" id="cancel">Annuleren</button>
+        </div>
+      </form>
       <section id="editor" aria-label="Handtekening kiezen" hidden>
         <section id="signers" hidden aria-labelledby="signer-heading">
           <h2 id="signer-heading">Welke handtekening wil je gebruiken?</h2>
@@ -67,6 +161,10 @@
           <button type="button" data-choice="external" aria-pressed="false">Extern</button>
         </div>
         <p id="advice"></p>
+        <p id="audience-tip" class="hint" hidden>
+          Wie je aanvullingen en de campagne ziet, hangt af van de ontvangers. Je keuze hierboven wijzigt
+          alleen de opmaak.
+        </p>
         <p id="calendar-tip" hidden>
           Klik in de beschrijving waar je de handtekening wilt invoegen. Zonder invoegpunt komt ze
           bovenaan.

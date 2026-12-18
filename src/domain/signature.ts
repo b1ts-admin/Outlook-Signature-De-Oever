@@ -1,5 +1,6 @@
 import type { Configuration } from '../config.ts';
 import { brand } from './brand.ts';
+import type { Additions, Campaign } from './customization.ts';
 import { AddinError } from './errors.ts';
 import type { Variant } from './identity.ts';
 import type { Profile } from './profile.ts';
@@ -11,6 +12,9 @@ export interface Signature {
   text: string;
   /** Text common to both variants, used without a DOM by the send check. */
   identity: string;
+  textIdentity: string;
+  links: string[];
+  campaignImage: string;
 }
 
 export function escapeHtml(text: string): string {
@@ -24,6 +28,7 @@ export function escapeHtml(text: string): string {
 
 function details(profile: Profile): string[] {
   const lines: string[] = [];
+  if (profile.sharedEmail) lines.push(profile.sharedEmail);
   for (const { address, telephone, mobile } of profile.locations) {
     if (mobile) lines.push(`M: ${mobile}`);
     if (address) lines.push([address, telephone ? `T: ${telephone}` : ''].filter(Boolean).join(', '));
@@ -52,9 +57,18 @@ function styles(points: number): string {
 </style>`;
 }
 
-function footer(settings: Configuration): string {
-  const imageBase = escapeHtml(settings.PUBLIC_BASE_URL + 'assets/');
+function banner(settings: Configuration, campaign?: Campaign): string {
   const width = Math.round((settings.BANNER_WIDTH_PT * 4) / 3);
+  const src = campaign?.banner || settings.PUBLIC_BASE_URL + 'assets/banner-algemeen.png';
+  const alt = campaign?.banner ? campaign.alt : 'De Oever – Focus op de toekomst, gedreven door passie';
+  const image = `<img class="doe-banner" width="${width}" border="0" alt="${escapeHtml(alt)}" src="${escapeHtml(src)}">`;
+  return campaign?.banner && campaign.link
+    ? `<a href="${escapeHtml(campaign.link)}">${image}</a>`
+    : image;
+}
+
+function footer(settings: Configuration, campaign?: Campaign): string {
+  const imageBase = escapeHtml(settings.PUBLIC_BASE_URL + 'assets/');
   const links = [
     ['LinkedIn', brand.linkedin, 'linkedin'],
     ['Instagram', brand.instagram, 'instagram'],
@@ -71,21 +85,46 @@ function footer(settings: Configuration): string {
     `<td width="56" valign="middle" nowrap>${social}</td>` +
     `<td class="doe-legal" valign="middle"><font size="1" color="#004259"><strong>${brand.partner}</strong></font><br>` +
     `<font size="1" color="#0073a5">${brand.registration}</font></td></tr></tbody></table>` +
-    `<img class="doe-banner" width="${width}" border="0" alt="De Oever – Focus op de toekomst, gedreven door passie" src="${imageBase}banner-algemeen.png">` +
+    banner(settings, campaign) +
     `<p class="doe-notice"><font size="1" color="gray">${brand.disclaimer}</font></p>`
   );
 }
 
-export function signature(profile: Profile, variant: Variant, settings: Configuration): Signature {
-  const marker = `doe-signature-${settings.SIGNATURE_TEMPLATE_VERSION}-${variant}`;
+export function signature(
+  profile: Profile,
+  variant: Variant,
+  settings: Configuration,
+  extra: Additions = { lines: [], bookings: '' },
+): Signature {
+  const marker = `doe-signature-${settings.SIGNATURE_TEMPLATE_VERSION}${extra.campaign?.banner ? '-campaign' : ''}-${variant}`;
   const lines = details(profile);
-  const identity = [brand.greeting, '', profile.name, profile.title, ...lines]
+  const base = [brand.greeting, '', profile.name, profile.title, ...lines]
     .filter((s, i) => s || i === 1)
     .join('\r\n');
   const external = variant === 'external';
+  const campaign = extra.campaign;
+  const links: string[] = [];
+  const visible: string[] = [];
+  const plain: string[] = [];
+  const custom: string[] = [];
+  function row(label: string, url?: string) {
+    if (!label) return;
+    visible.push(label);
+    plain.push(url ? label + ': ' + url : label);
+    const safe = escapeHtml(label);
+    if (url) links.push(url);
+    custom.push(url ? `<a href="${escapeHtml(url)}"><font color="#0073a5">${safe}</font></a>` : safe);
+  }
+  for (const line of extra.lines) row(line);
+  if (extra.bookings) row('Maak een afspraak met mij', extra.bookings);
+  if (campaign?.greeting) row(campaign.greeting);
+  if (campaign?.link) row(campaign.label, campaign.link);
+  if (campaign?.banner && !campaign.link && !campaign.greeting) plain.push(campaign.alt);
+  const identity = [base, ...visible].join('\r\n');
+  const textIdentity = [base, ...plain].join('\r\n');
   const text = external
     ? [
-        identity,
+        textIdentity,
         '',
         brand.website,
         `LinkedIn: ${brand.linkedin}`,
@@ -95,7 +134,7 @@ export function signature(profile: Profile, variant: Variant, settings: Configur
         '',
         brand.disclaimer,
       ].join('\r\n')
-    : identity;
+    : textIdentity;
   const title = profile.title
     ? `<br><font class="doe-title" color="#0073a5" size="2">${escapeHtml(profile.title)}</font>`
     : '';
@@ -106,8 +145,18 @@ export function signature(profile: Profile, variant: Variant, settings: Configur
     `<div class="doe-signature" id="${escapeHtml(marker)}" lang="nl-BE">${styles(settings.BANNER_WIDTH_PT)}` +
     `<p class="doe-greeting">${brand.greeting}</p>` +
     `<p><font size="3" color="#004259"><strong>${escapeHtml(profile.name)}</strong></font>${title}${contacts}</p>` +
-    (external ? footer(settings) : '') +
+    (custom.length ? `<p><font size="2" color="#004259">${custom.join('<br>')}</font></p>` : '') +
+    (external ? footer(settings, campaign) : campaign?.banner ? banner(settings, campaign) : '') +
     '</div>';
   if (html.length > 30_000 || text.length > 30_000) throw new AddinError('size');
-  return { html, text, identity, marker, variant };
+  return {
+    html,
+    text,
+    identity,
+    textIdentity,
+    links,
+    campaignImage: campaign?.banner ?? '',
+    marker,
+    variant,
+  };
 }

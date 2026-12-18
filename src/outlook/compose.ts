@@ -1,4 +1,5 @@
 import { config } from '../config.ts';
+import { additions } from '../domain/customization.ts';
 import { AddinError } from '../domain/errors.ts';
 import {
   profileTarget,
@@ -10,6 +11,8 @@ import {
 import { clean, normalize, type GraphProfile, type Profile } from '../domain/profile.ts';
 import { signature } from '../domain/signature.ts';
 import type { Format } from '../domain/validation.ts';
+import { loadLists, type ListData } from '../sharepoint/data.ts';
+import { employee, type Access, type Employee } from '../sharepoint/session.ts';
 import { insertAppointment } from './calendar.ts';
 import {
   composeItem,
@@ -29,7 +32,8 @@ export type Signer = 'personal' | 'shared';
 export interface Prepared {
   item: ComposeItem;
   sender: Sender;
-  employeeId: string;
+  employee: Employee;
+  lists: ListData;
   personal: Profile | undefined;
   shared: Profile | undefined;
   suggested: Variant;
@@ -66,6 +70,7 @@ export async function prepare(
   item: ComposeItem,
   read: Reader,
   source: 'event' | 'pane' = 'event',
+  access: Access = {},
 ): Promise<Prepared> {
   const sender = await currentSender(item);
   if (source === 'event' && (sender.kind !== 'personal' || isAppointment(item)))
@@ -80,14 +85,21 @@ export async function prepare(
   } catch (error) {
     if (!shared || !(error instanceof AddinError) || error.code !== 'missingName') throw error;
   }
-  const [suggested, type] = await Promise.all([recipients(item), format(item)]);
+  const actor = employee(raw);
+  if (config.SHAREPOINT) await requireCurrent(item, sender, actor.id);
+  const [suggested, type, lists] = await Promise.all([
+    recipients(item),
+    format(item),
+    loadLists(config, actor, shared ? sender.address : undefined, access),
+  ]);
   await requireCurrent(item, sender, raw.id);
   return {
     item,
     sender,
-    employeeId: raw.id,
+    employee: actor,
+    lists,
     personal,
-    shared,
+    shared: lists.shared ?? shared,
     suggested,
     format: type,
     loaded: Date.now(),
@@ -100,6 +112,24 @@ export function selectedProfile(prepared: Prepared, signer: Signer): Profile {
   return profile;
 }
 
+export function signatureFor(
+  prepared: Prepared,
+  signer: Signer,
+  variant: Variant,
+  recipientGroup = prepared.suggested,
+) {
+  // Only an explicit personal selection can carry an employee's absence or booking link.
+  // The layout selector cannot override the actual audience of an addition.
+  const options = additions(
+    signer === 'personal' && prepared.lists.personal?.review !== 'audience'
+      ? prepared.lists.personal?.value
+      : undefined,
+    prepared.lists.campaigns,
+    recipientGroup,
+  );
+  return signature(selectedProfile(prepared, signer), variant, config, options);
+}
+
 export async function apply(
   prepared: Prepared,
   choice: Variant | 'auto',
@@ -110,13 +140,13 @@ export async function apply(
   if (!active() || composeItem() !== item) throw new AddinError('changed');
   if (!manualSigner && (isAppointment(item) || sender.kind !== 'personal'))
     throw new AddinError('shared');
-  const profile = selectedProfile(prepared, manualSigner ?? 'personal');
   const [current, type] = await Promise.all([recipients(item), format(item)]);
   const variant = choice === 'auto' ? current : choice;
-  const rendered = signature(profile, variant, config);
+  const rendered = signatureFor(prepared, manualSigner ?? 'personal', variant, current);
   const beforeWrite = async () => {
     if (!active()) throw new AddinError('changed');
-    await requireCurrent(item, sender, prepared.employeeId);
+    await requireCurrent(item, sender, prepared.employee.id);
+    if (config.SHAREPOINT && (await recipients(item)) !== current) throw new AddinError('changed');
     if (!active()) throw new AddinError('changed');
   };
   if (isAppointment(item)) {
@@ -126,7 +156,13 @@ export async function apply(
     await beforeWrite();
     await insert(item, rendered, type);
     const prefix = prepared.shared ? 'shared/' : '';
-    if (active()) await Promise.all([remember(item, prefix + stamp(variant, type)), notify(item)]);
+    const incomplete = Object.keys(prepared.lists.issues).length > 0;
+    if (active())
+      await Promise.all([
+        // A manual layout override must never mask a later audience change.
+        remember(item, prefix + stamp(config.SHAREPOINT ? current : variant, type)),
+        notify(item, incomplete ? 'settingsCheck' : undefined),
+      ]);
   }
   prepared.format = type;
   prepared.suggested = current;

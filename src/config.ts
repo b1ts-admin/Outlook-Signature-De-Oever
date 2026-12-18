@@ -1,9 +1,23 @@
+export interface SharePointSettings {
+  siteId: string;
+  personalListId: string;
+  sharedListId: string;
+  campaignListId: string;
+}
+
+export type PersonalFeature = 'hours' | 'absence' | 'bookings' | 'note';
+
 export interface Settings {
   ENTRA_TENANT_ID: string;
   ENTRA_CLIENT_ID: string;
   ADDIN_ID: string;
   PUBLIC_BASE_URL: string;
   INTERNAL_EMAIL_DOMAINS: string[];
+  SHAREPOINT: SharePointSettings | null;
+  PERSONAL_FEATURES: PersonalFeature[];
+  CAMPAIGN_IMAGE_HOSTS: string[];
+  CAMPAIGN_LINK_HOSTS: string[];
+  BOOKING_HOSTS: string[];
   HELPDESK_EMAIL: string;
   SEND_VALIDATION_ENABLED: boolean;
   SEND_VALIDATION_MODE: 'PromptUser' | 'SoftBlock' | 'Block';

@@ -49,18 +49,21 @@ function broker(): Promise<IPublicClientApplication> {
   return client;
 }
 
-interface AcquireOptions {
+export interface AcquireOptions {
   forceRefresh: boolean;
   claims: string | undefined;
   interactive: boolean;
 }
 type Acquire = (request: AcquireOptions) => Promise<Grant>;
 
-async function acquire(options: AcquireOptions): Promise<Grant> {
+export async function acquire(
+  options: AcquireOptions,
+  requestedScopes: string[] = scopes,
+): Promise<Grant> {
   const pca = await broker();
   const request = {
     authority: authority(config),
-    scopes,
+    scopes: requestedScopes,
     ...(options.claims ? { claims: options.claims } : {}),
   };
   try {

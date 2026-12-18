@@ -184,7 +184,7 @@ export async function insert(
   );
 }
 
-// The session stamp contains version, variant, format and a shared-draft flag.
+// The session stamp contains version, audience (layout in basic mode), format and a shared-draft flag.
 // It never proves a signature is still present.
 export function stamp(variant: Variant, type: Format): string {
   return [config.SIGNATURE_TEMPLATE_VERSION, variant, type].join('/');

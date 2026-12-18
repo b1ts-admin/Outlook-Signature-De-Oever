@@ -4,6 +4,17 @@
   "ADDIN_ID": "5c782c52-fffa-4739-9823-987cf2bcfc84",
   "PUBLIC_BASE_URL": "https://GITHUB_USERNAME.github.io/",
   "INTERNAL_EMAIL_DOMAINS": ["deoever.be"],
+  "SHAREPOINT": null,
+  "PERSONAL_FEATURES": ["hours", "absence", "bookings", "note"],
+  "CAMPAIGN_IMAGE_HOSTS": ["www.deoever.be", "deoever.be"],
+  "CAMPAIGN_LINK_HOSTS": ["www.deoever.be", "deoever.be"],
+  "BOOKING_HOSTS": [
+    "outlook.office.com",
+    "outlook.office365.com",
+    "outlook.cloud.microsoft",
+    "bookings.microsoft.com",
+    "book.ms"
+  ],
   "HELPDESK_EMAIL": "icthelpdesk@deoever.be",
   "SEND_VALIDATION_ENABLED": true,
   "SEND_VALIDATION_MODE": "PromptUser",

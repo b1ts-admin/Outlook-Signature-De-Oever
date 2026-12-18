@@ -40,6 +40,7 @@ export interface Contact {
 export interface Profile {
   name: string;
   title: string;
+  sharedEmail?: string;
   locations: Location[];
   otherAddresses: string[];
   otherPhones: Contact[];

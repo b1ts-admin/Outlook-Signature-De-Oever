@@ -4,14 +4,18 @@ import { officeHost } from './office-host.ts';
 import { buildFixture, fixture } from './site-fixture.ts';
 
 let runtime: Script;
+let connected: Script;
 beforeAll(() => {
   buildFixture();
   runtime = new Script(fixture('events.js'));
-}, 30_000);
+  buildFixture(true);
+  connected = new Script(fixture('events.js', true));
+}, 60_000);
 afterEach(() => vi.useRealTimers());
 
-function host() {
+function host(useLists = false) {
   const mock = officeHost();
+  mock.lists.connected = useLists;
   const environment = {
     Office: mock.office,
     window: {
@@ -22,7 +26,7 @@ function host() {
     clearTimeout,
     fetch: mock.mockFetch,
   };
-  runtime.runInNewContext(environment, { timeout: 2000 });
+  (useLists ? connected : runtime).runInNewContext(environment, { timeout: 2000 });
   let completions = 0;
   const run = (name: string) =>
     new Promise<Office.SmartAlertsEventCompletedOptions | undefined>((resolve) => {
@@ -37,6 +41,63 @@ function host() {
 }
 
 describe('self-contained production event artifact and actual MSAL library with simulated host', () => {
+  it('loads personal settings and the active campaign silently and rechecks on send', async () => {
+    const h = host(true);
+    await h.run('onNewMessage');
+    expect(h.lists.reads.sort()).toEqual(['campaign', 'personal']);
+    expect(h.settings.markup).toContain('Maandag tot donderdag');
+    expect(h.settings.markup).toContain('Fijne feestdagen!');
+    expect(await h.run('onMessageSend')).toEqual({ allowEvent: true });
+    h.lists.campaign.Greeting = 'Een ander bericht';
+    expect(await h.run('onMessageSend')).toMatchObject({ allowEvent: false });
+    expect(h.settings.writes).toBe(1);
+    h.settings.bcc = ['outside@external.test'];
+    await h.run('onRecipientsChanged');
+    expect(h.settings.markup).not.toContain('Maandag tot donderdag');
+    expect(h.settings.markup).toContain('Een ander bericht');
+    expect(await h.run('onMessageSend')).toEqual({ allowEvent: true });
+    expect(h.lists.writes).toEqual([]);
+    expect(h.calls).not.toContain('GetTokenPopup');
+  });
+  it('retains the basic personal signature if a separate list sign-in is required', async () => {
+    const h = host(true);
+    h.lists.prompt = true;
+    await h.run('onNewMessage');
+    expect(h.settings.markup).toContain('Sam Voorbeeld');
+    expect(h.settings.markup).not.toContain('Maandag tot donderdag');
+    expect(h.calls).not.toContain('GetTokenPopup');
+    expect(h.lists.reads).toEqual([]);
+    expect(h.notifications.at(-1)).toMatch(/handtekeninggegevens/);
+  });
+  it('never accesses mailbox list data from a shared background event', async () => {
+    const h = host(true);
+    h.openShared(true);
+    await h.run('onNewMessage');
+    await h.run('onFromChanged');
+    expect(await h.run('onMessageSend')).toEqual({ allowEvent: true });
+    expect(h.calls).toEqual([]);
+    expect(h.lists.reads).toEqual([]);
+  });
+  it('omits all additions whose saved audience is invalid and retains an eligible campaign', async () => {
+    const h = host(true);
+    h.lists.row!.Audience = 'unexpected';
+    await h.run('onNewMessage');
+    expect(h.settings.markup).not.toContain('Teamlid in opleiding');
+    expect(h.settings.markup).toContain('Fijne feestdagen!');
+    expect(h.notifications.at(-1)).toMatch(/handtekeninggegevens/);
+  });
+  it('removes an internal-only note on an external recipient change even during a list outage', async () => {
+    const h = host(true);
+    await h.run('onNewMessage');
+    expect(h.settings.markup).toContain('Teamlid in opleiding');
+    h.lists.deny = true;
+    h.settings.bcc = ['external@outside.test'];
+    await h.run('onRecipientsChanged');
+    expect(h.settings.markup).not.toContain('Teamlid in opleiding');
+    expect(h.settings.markup).toContain('www.deoever.be');
+    expect(h.notifications.at(-1)).toMatch(/handtekeninggegevens/);
+    expect(h.calls).not.toContain('GetTokenPopup');
+  });
   it('registers synchronously without a DOM, window, storage or onReady', () => {
     const mock = officeHost();
     const office = { actions: mock.office.actions };

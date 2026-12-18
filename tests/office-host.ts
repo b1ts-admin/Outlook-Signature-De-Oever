@@ -26,6 +26,32 @@ export function officeHost() {
   const memory = new Map<string, string>();
   const calls: string[] = [];
   const notifications: string[] = [];
+  const lists = {
+    connected: false,
+    deny: false,
+    missingShared: false,
+    conflict: false,
+    prompt: false,
+    reads: [] as string[],
+    writes: [] as string[],
+    version: 1,
+    row: {
+      SignatureOwner: oid,
+      Audience: 'Intern',
+      WorkHours: 'Maandag tot donderdag',
+      PersonalNote: 'Teamlid in opleiding',
+    } as Record<string, unknown> | null,
+    campaign: {
+      Enabled: true,
+      Title: 'Winter',
+      Audience: 'Beide',
+      Greeting: 'Fijne feestdagen!',
+      LinkUrl: 'https://www.deoever.be/winter',
+      LinkLabel: 'Ontdek onze werking',
+      BannerUrl: 'https://example.github.io/assets/banner-algemeen.png',
+      BannerAlt: 'Wintergroet',
+    } as Record<string, unknown>,
+  };
   const settings = {
     from: address,
     displayName: 'Sam Voorbeeld',
@@ -201,13 +227,18 @@ export function officeHost() {
       };
       if (method === 'GetInitContext')
         return respond({ initContext: { sdkName: 'test-host', sdkVersion: '1.0' } });
+      const selected = lists.connected && tokenParams.scope === 'Lists.SelectedOperations.Selected';
       if (
-        tokenParams.scope !== 'User.Read' ||
+        (!selected && tokenParams.scope !== 'User.Read') ||
         tokenParams.authority !== 'https://login.microsoftonline.com/' + tenant ||
         tokenParams.clientId !== client
       )
         throw new Error('Unexpected request');
-      if (method === 'GetToken' && settings.interact && !settings.consent) {
+      if (
+        method === 'GetToken' &&
+        (settings.interact || (selected && lists.prompt)) &&
+        !settings.consent
+      ) {
         return respond({
           success: false,
           error: { status: 'USER_INTERACTION_REQUIRED', code: 'interaction_required' },
@@ -224,11 +255,87 @@ export function officeHost() {
           localAccountId: oid,
           homeAccountId: oid + '.' + tenant,
         },
-        token: { access_token: 'test-only', expires_in: 3600, id_token: id, scope: 'User.Read' },
+        token: {
+          access_token: selected ? 'lists-only' : 'test-only',
+          expires_in: 3600,
+          id_token: id,
+          scope: tokenParams.scope,
+        },
       });
     },
   };
-  const mockFetch = async (input: string, options: { headers: { Authorization: string } }) => {
+  const mockFetch = async (
+    input: string,
+    options: { headers: Record<string, string>; method: string; body?: string },
+  ) => {
+    const root =
+      'https://graph.microsoft.com/v1.0/sites/example.sharepoint.com,44444444-4444-4444-8444-444444444444,55555555-5555-4555-8555-555555555555/lists/';
+    if (lists.connected && input.startsWith(root)) {
+      if (options.headers.Authorization !== 'Bearer lists-only') throw new Error('Bad grant');
+      const reply = (status: number, value: unknown[] = []) => ({
+        status,
+        ok: status < 300,
+        headers: { get: () => null },
+        json: async () => ({ value }),
+      });
+      if (lists.deny) return reply(403);
+      const path = decodeURIComponent(input.slice(root.length));
+      const tag = '"v' + lists.version + '"';
+      const personal = path.startsWith('66666666-6666-4666-8666-666666666666/items');
+      if (options.method === 'GET') {
+        if (personal && path.includes("fields/SignatureOwner eq '" + oid + "'")) {
+          lists.reads.push('personal');
+          return reply(
+            200,
+            lists.row
+              ? [{ id: '4', eTag: tag, createdBy: { user: { id: oid } }, fields: { ...lists.row } }]
+              : [],
+          );
+        }
+        if (
+          path.startsWith('77777777-7777-4777-8777-777777777777/items?') &&
+          path.includes("fields/MailboxAddress eq 'team@deoever.be'")
+        ) {
+          lists.reads.push('shared');
+          return reply(
+            200,
+            lists.missingShared
+              ? []
+              : [
+                  {
+                    id: '6',
+                    fields: {
+                      Enabled: true,
+                      Title: 'Dienst opvang',
+                      JobTitle: 'Team permanentie',
+                      MailboxAddress: 'team@deoever.be',
+                      OfficeLocation: 'Vestiging Zuid',
+                      BusinessPhones: '011 00 00 03',
+                      MobilePhone: 'F: 0470 00 00 04',
+                    },
+                  },
+                ],
+          );
+        }
+        if (path.startsWith('88888888-8888-4888-8888-888888888888/items?')) {
+          lists.reads.push('campaign');
+          return reply(200, [{ id: '1', fields: { ...lists.campaign } }]);
+        }
+      } else if (personal && options.body) {
+        const body = JSON.parse(options.body);
+        if (options.method === 'POST' && !lists.row && body.fields.SignatureOwner === oid)
+          lists.row = body.fields;
+        else if (options.method === 'PATCH' && lists.row && path.endsWith('/items/4/fields')) {
+          if (options.headers['If-Match'] !== tag || lists.conflict) return reply(412);
+          if ('SignatureOwner' in body) throw new Error('Changing owner');
+          lists.row = { ...lists.row, ...body };
+        } else throw new Error('Unexpected mutation');
+        lists.writes.push(options.method);
+        lists.version++;
+        return reply(200);
+      }
+      throw new Error('Unexpected list operation');
+    }
     calls.push('Graph');
     if (
       !input.startsWith('https://graph.microsoft.com/v1.0/me?$select=') ||
@@ -240,6 +347,7 @@ export function officeHost() {
   return {
     office,
     settings,
+    lists,
     attrs,
     bridge,
     mockFetch,

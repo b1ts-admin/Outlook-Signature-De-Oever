@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build, type BuildOptions } from 'esbuild';
 import ts from 'typescript';
@@ -13,18 +13,29 @@ ensure(
   mode === 'production' || mode === 'example' || mode === 'release' || mode === 'development',
   'build mode',
 );
-const testBuild = process.argv[3] === '--test-output';
+const connected = process.argv[3] === '--test-sharepoint';
+const testBuild = process.argv[3] === '--test-output' || connected;
 const config = testBuild
-  ? validate(JSON.parse(readFileSync('tests/fixture-settings.json', 'utf8')), mode)
+  ? validate(
+      {
+        ...JSON.parse(readFileSync('tests/fixture-settings.json', 'utf8')),
+        ...(connected
+          ? { SHAREPOINT: JSON.parse(readFileSync('tests/fixture-sharepoint.json', 'utf8')) }
+          : {}),
+      },
+      mode,
+    )
   : settings(mode);
 const base = config.PUBLIC_BASE_URL;
-const dist = testBuild
-  ? mode === 'development'
-    ? 'build/test-development'
-    : 'build/test-site'
-  : mode === 'example'
-    ? 'build/example'
-    : 'dist';
+const dist = connected
+  ? 'build/test-sharepoint'
+  : testBuild
+    ? mode === 'development'
+      ? 'build/test-development'
+      : 'build/test-site'
+    : mode === 'example'
+      ? 'build/example'
+      : 'dist';
 const read = (file: string) => readFileSync(file, 'utf8');
 const emit = (file: string, value: string) => writeFileSync(join(dist, file), value);
 
@@ -49,6 +60,21 @@ const assets = [
   ...[16, 32, 64, 80, 128, 192].map((size) => `icon-${size}.png`),
 ];
 for (const asset of assets) copyFileSync('assets/' + asset, dist + '/assets/' + asset);
+// Keep hosting opt-in. Only explicitly named, small public campaign images are copied.
+for (const entry of readdirSync('assets', { withFileTypes: true })) {
+  if (!entry.name.startsWith('campaign-')) continue;
+  ensure(
+    entry.isFile() && /^campaign-[a-z0-9][a-z0-9-]*\.(?:png|jpe?g)$/.test(entry.name),
+    'campaign image filename',
+  );
+  const image = readFileSync('assets/' + entry.name);
+  const header = entry.name.endsWith('.png') ? '89504e470d0a1a0a' : 'ffd8ff';
+  ensure(
+    image.length <= 1024 * 1024 && image.subarray(0, 8).toString('hex').startsWith(header),
+    'campaign image content or size',
+  );
+  writeFileSync(dist + '/assets/' + entry.name, image);
+}
 copyFileSync(
   'node_modules/@fontsource-variable/montserrat/files/montserrat-latin-wght-normal.woff2',
   dist + '/assets/montserrat.woff2',
@@ -77,7 +103,7 @@ const officeCsp = [
   "script-src 'self' https://appsforoffice.microsoft.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
-  "img-src 'self' data:",
+  ["img-src 'self' data:", ...config.CAMPAIGN_IMAGE_HOSTS.map((host) => 'https://' + host)].join(' '),
   "connect-src 'self' https://graph.microsoft.com https://login.microsoftonline.com https://appsforoffice.microsoft.com",
   "frame-src 'self' https://login.microsoftonline.com",
 ].join('; ');

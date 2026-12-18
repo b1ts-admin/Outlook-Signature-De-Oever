@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
-import type { Configuration, Settings } from '../src/config.ts';
+import type { Configuration, Settings, SharePointSettings } from '../src/config.ts';
 
 export const localUrl = 'https://localhost:3000/';
 const templateUrl = 'https://GITHUB_USERNAME.github.io/';
@@ -32,6 +32,33 @@ export function hostedUrl(url: unknown): string {
   return parsed.href.endsWith('/') ? parsed.href : parsed.href + '/';
 }
 
+function sharePoint(value: unknown): SharePointSettings | null {
+  if (value === null) return null;
+  ensure(!!value && typeof value === 'object' && !Array.isArray(value), 'SHAREPOINT_CONFIG');
+  const record = value as Record<string, unknown>;
+  const { siteId, personalListId, sharedListId, campaignListId } = record;
+  ensure(Object.keys(record).length === 4 && typeof siteId === 'string', 'SHAREPOINT_CONFIG');
+  const [host, collection, web, ...rest] = siteId.split(',');
+  const guid = (id: unknown): id is string =>
+    typeof id === 'string' && uuid.test(id) && !/^0[-0]+$/.test(id);
+  ensure(
+    host &&
+      /^[a-z0-9][a-z0-9-]*\.sharepoint\.com$/i.test(host) &&
+      guid(collection) &&
+      guid(web) &&
+      !rest.length,
+    'SHAREPOINT_CONFIG siteId',
+  );
+  ensure(
+    guid(personalListId) &&
+      guid(sharedListId) &&
+      guid(campaignListId) &&
+      new Set([personalListId, sharedListId, campaignListId].map((v) => v.toLowerCase())).size === 3,
+    'SHAREPOINT_CONFIG list IDs',
+  );
+  return { siteId, personalListId, sharedListId, campaignListId };
+}
+
 export function validate(data: Record<string, unknown>, mode: BuildMode): Configuration {
   const expected: Record<keyof Settings, true> = {
     ENTRA_TENANT_ID: true,
@@ -39,6 +66,11 @@ export function validate(data: Record<string, unknown>, mode: BuildMode): Config
     ADDIN_ID: true,
     PUBLIC_BASE_URL: true,
     INTERNAL_EMAIL_DOMAINS: true,
+    SHAREPOINT: true,
+    PERSONAL_FEATURES: true,
+    CAMPAIGN_IMAGE_HOSTS: true,
+    CAMPAIGN_LINK_HOSTS: true,
+    BOOKING_HOSTS: true,
     HELPDESK_EMAIL: true,
     SEND_VALIDATION_ENABLED: true,
     SEND_VALIDATION_MODE: true,
@@ -79,6 +111,21 @@ export function validate(data: Record<string, unknown>, mode: BuildMode): Config
         ? templateUrl
         : hostedUrl(base);
   const domains = data.INTERNAL_EMAIL_DOMAINS;
+  function hosts(key: 'CAMPAIGN_IMAGE_HOSTS' | 'CAMPAIGN_LINK_HOSTS' | 'BOOKING_HOSTS'): string[] {
+    const values = data[key];
+    ensure(
+      Array.isArray(values) &&
+        values.every((v) => typeof v === 'string' && domain.test(v.toLowerCase())),
+      key,
+    );
+    return [...new Set<string>(values.map((v: string) => v.toLowerCase()))];
+  }
+  const features = data.PERSONAL_FEATURES;
+  ensure(
+    Array.isArray(features) &&
+      features.every((f) => ['hours', 'absence', 'bookings', 'note'].includes(f)),
+    'PERSONAL_FEATURES',
+  );
   ensure(
     Array.isArray(domains) &&
       domains.length &&
@@ -133,6 +180,11 @@ export function validate(data: Record<string, unknown>, mode: BuildMode): Config
     ADDIN_ID: id,
     PUBLIC_BASE_URL: url,
     INTERNAL_EMAIL_DOMAINS: [...new Set<string>(domains.map((d: string) => d.trim().toLowerCase()))],
+    SHAREPOINT: sharePoint(data.SHAREPOINT),
+    PERSONAL_FEATURES: [...new Set<Settings['PERSONAL_FEATURES'][number]>(features)],
+    CAMPAIGN_IMAGE_HOSTS: hosts('CAMPAIGN_IMAGE_HOSTS'),
+    CAMPAIGN_LINK_HOSTS: hosts('CAMPAIGN_LINK_HOSTS'),
+    BOOKING_HOSTS: hosts('BOOKING_HOSTS'),
     HELPDESK_EMAIL: email,
     SEND_VALIDATION_ENABLED: data.SEND_VALIDATION_ENABLED,
     SEND_VALIDATION_MODE: send,
@@ -162,6 +214,13 @@ export function settings(mode: BuildMode): Configuration {
     };
     for (const key of ['ENTRA_TENANT_ID', 'ENTRA_CLIENT_ID', 'PUBLIC_BASE_URL']) {
       if (env[key]) data[key] = env[key];
+    }
+    if (env.SHAREPOINT_CONFIG?.trim()) {
+      try {
+        data.SHAREPOINT = JSON.parse(env.SHAREPOINT_CONFIG);
+      } catch {
+        throw new Error('Invalid SHAREPOINT_CONFIG JSON');
+      }
     }
   }
   return validate(data, mode);

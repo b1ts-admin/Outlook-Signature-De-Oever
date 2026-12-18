@@ -4,10 +4,24 @@ import { config } from '../config.ts';
 import { AddinError, codeOf, messages, type Problem } from '../domain/errors.ts';
 import { sameSender, type ProfileTarget, type Variant } from '../domain/identity.ts';
 import { warnings } from '../domain/profile.ts';
-import { signature } from '../domain/signature.ts';
 import { within } from '../domain/time.ts';
-import { apply, prepare, selectedProfile, type Prepared, type Signer } from '../outlook/compose.ts';
-import { composeItem, currentSender, isAppointment, recipients } from '../outlook/item.ts';
+import {
+  apply,
+  prepare,
+  selectedProfile,
+  signatureFor,
+  type Prepared,
+  type Signer,
+} from '../outlook/compose.ts';
+import {
+  composeItem,
+  currentSender,
+  isAppointment,
+  recipients,
+  requireCurrent,
+} from '../outlook/item.ts';
+import { savePersonal } from '../sharepoint/save.ts';
+import { clearPeriod, fillForm, form, formValue } from './preferences.ts';
 
 const element = (id: string) => document.getElementById(id)!;
 const choices = document.querySelectorAll<HTMLButtonElement>('[data-choice]');
@@ -31,15 +45,21 @@ function state(text: string, tone: 'loading' | 'success' | 'info' | 'error'): vo
 function lock(value: boolean): void {
   busy = value;
   for (const button of buttons) button.disabled = value;
+  (element('preference-fields') as HTMLFieldSetElement).disabled = value;
   element('editor').setAttribute('aria-busy', String(value));
+  form.setAttribute('aria-busy', String(value));
 }
 
 function reset(): void {
   prepared = undefined;
+  form.reset();
+  form.hidden = true;
+  element('retry').textContent = 'Opnieuw proberen';
+  element('page-title').textContent = 'Handtekeningen';
   element('preview').replaceChildren();
   element('shared-name').textContent = '';
   element('personal-name').textContent = '';
-  for (const id of ['editor', 'refresh', 'connect', 'retry']) element(id).hidden = true;
+  for (const id of ['editor', 'refresh', 'connect', 'retry', 'edit']) element(id).hidden = true;
 }
 
 function issue(code: Problem): void {
@@ -66,7 +86,8 @@ function display(): void {
     }
   }
   const variant = selected === 'auto' ? suggested : selected;
-  const output = signature(profile, variant, config);
+  const output = signatureFor(prepared, signer, variant);
+  element('audience-tip').hidden = !config.SHAREPOINT || variant === suggested;
   for (const button of choices)
     button.setAttribute('aria-pressed', String(selected === button.dataset.choice));
   element('advice').textContent = calendar
@@ -91,6 +112,14 @@ function display(): void {
     row.textContent = messages.missingName;
     list.append(row);
   }
+  const issues = new Set(Object.values(prepared.lists.issues));
+  for (const code of issues) {
+    const row = document.createElement('li');
+    row.textContent = messages[fallback && code === 'listAccess' ? 'listUnsupported' : code];
+    list.append(row);
+  }
+  element('connect').hidden = fallback || !issues.has('listAccess');
+  element('edit').hidden = !personal || !prepared.lists.personal || !config.PERSONAL_FEATURES.length;
   element('issues').hidden = !list.childElementCount;
   const preview = element('preview');
   preview.classList.toggle('plain', format === 'text');
@@ -106,6 +135,76 @@ function display(): void {
   preview.scrollTop = 0;
   element('editor').hidden = false;
   element('refresh').hidden = false;
+}
+
+function showSettings(): void {
+  if (busy || !prepared?.lists.personal) return;
+  ++revision;
+  fillForm(prepared.lists.personal.value);
+  element('review-settings').hidden = !prepared.lists.personal.review;
+  element('review-settings').textContent = messages.listReview;
+  for (const id of ['editor', 'refresh', 'connect', 'edit']) element(id).hidden = true;
+  form.hidden = false;
+  state('', 'info');
+  element('page-title').textContent = 'Mijn instellingen';
+  element('page-title').focus();
+}
+
+function closeSettings(): void {
+  form.reset();
+  form.hidden = true;
+  element('retry').hidden = true;
+  element('retry').textContent = 'Opnieuw proberen';
+  element('page-title').textContent = 'Handtekeningen';
+  element('page-title').focus();
+  state('', 'info');
+  display();
+  void updateContext();
+}
+
+async function saveSettings(): Promise<void> {
+  if (busy || form.hidden || !prepared?.lists.personal) return;
+  const current = prepared;
+  const record = prepared.lists.personal;
+  const ticket = ++revision;
+  const active = () => ticket === revision && busy;
+  lock(true);
+  state('We slaan je instellingen op…', 'loading');
+  try {
+    const saved = await within(
+      savePersonal(
+        config,
+        current.employee,
+        record,
+        formValue(),
+        () => requireCurrent(current.item, current.sender, current.employee.id),
+        { active },
+      ),
+      30_000,
+    );
+    if (!active()) return;
+    current.lists.personal = saved;
+    delete current.lists.issues.personal;
+    lock(false);
+    closeSettings();
+    state(
+      'Je instellingen zijn opgeslagen. Voeg je eigen handtekening opnieuw in om dit ontwerp bij te werken.',
+      'success',
+    );
+  } catch (error) {
+    const code = codeOf(error, 'listSave');
+    if (code === 'changed' || code === 'identity' || code === 'tenant') issue(code);
+    else {
+      state(messages[code], 'error');
+      element('state').scrollIntoView({ block: 'start' });
+      if (['listConflict', 'listSave', 'listAccess', 'timeout', 'listOwner'].includes(code)) {
+        element('retry').textContent = 'Wijzigingen verwerpen en vernieuwen';
+        element('retry').hidden = false;
+      }
+    }
+  } finally {
+    lock(false);
+  }
 }
 
 async function load(interact = false, refresh = false): Promise<void> {
@@ -129,7 +228,10 @@ async function load(interact = false, refresh = false): Promise<void> {
       fallback = true;
       return interact ? signInDialog(mailbox) : silentSpa(mailbox);
     };
-    const next = await within(prepare(item, read, 'pane'), interact ? 195_000 : 22_000);
+    const next = await within(
+      prepare(item, read, 'pane', { interact, refresh, active: () => ticket === revision && busy }),
+      interact ? 195_000 : 22_000,
+    );
     if (ticket !== revision) return;
     const same = previous && sameContext(previous, next);
     if (!same || !next[signer]) {
@@ -158,7 +260,7 @@ async function load(interact = false, refresh = false): Promise<void> {
 }
 
 function sameContext(a: Prepared, b: Prepared): boolean {
-  return a.item === b.item && a.employeeId === b.employeeId && sameSender(a.sender, b.sender);
+  return a.item === b.item && a.employee.id === b.employee.id && sameSender(a.sender, b.sender);
 }
 
 async function insertSelected(): Promise<void> {
@@ -166,8 +268,16 @@ async function insertSelected(): Promise<void> {
   if (Date.now() - prepared.loaded >= config.PROFILE_CACHE_DURATION * 1000 && !fallback) {
     const previous = prepared;
     const requested = signer;
+    const preview = element('preview').innerHTML;
     await load(false, true);
     if (!prepared || busy || !sameContext(previous, prepared) || requested !== signer) return;
+    if (element('preview').innerHTML !== preview) {
+      state(
+        'Je handtekening is gewijzigd. Controleer het nieuwe voorbeeld en kies opnieuw Handtekening invoegen.',
+        'info',
+      );
+      return;
+    }
   }
   const ticket = ++revision;
   lock(true);
@@ -197,7 +307,7 @@ async function insertSelected(): Promise<void> {
 }
 
 async function updateContext(attendeesChanged = false): Promise<void> {
-  if (!prepared || busy) return;
+  if (!prepared || busy || !form.hidden) return;
   const current = prepared;
   const ticket = ++revision;
   try {
@@ -283,6 +393,16 @@ async function start(): Promise<void> {
   };
   element('insert').onclick = () => {
     void insertSelected();
+  };
+  element('edit').onclick = showSettings;
+  element('cancel').onclick = closeSettings;
+  element('clear-period').onclick = clearPeriod;
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    void saveSettings();
+  };
+  form.oninput = () => {
+    if (!busy && element('retry').hidden) state('', 'info');
   };
   await load();
 }

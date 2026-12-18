@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import actual from './fixture-settings.json' with { type: 'json' };
+import lists from './fixture-sharepoint.json' with { type: 'json' };
 import { validate, localUrl, hostedUrl } from '../scripts/settings.ts';
 import { manifest, allowlist } from '../scripts/manifest.ts';
 import { config } from '../src/config.ts';
@@ -11,6 +12,30 @@ const defaults = {
   PUBLIC_BASE_URL: 'https://GITHUB_USERNAME.github.io/',
 };
 describe('public settings and manifest rendering', () => {
+  it('accepts a single site and three distinct list IDs without an Outlook manifest change', () => {
+    const connected = validate({ ...actual, SHAREPOINT: lists }, 'release');
+    expect(connected.SHAREPOINT).toEqual(lists);
+    expect(manifest(connected)).toEqual(manifest(validate(actual, 'release')));
+    for (const invalid of [
+      { siteId: 'example.sharepoint.com' },
+      { siteId: lists.siteId.replace('example.sharepoint.com', 'example.sharepoint.com@outside.test') },
+      { siteId: lists.siteId + '/items' },
+      { sharedListId: lists.personalListId },
+      { personalListId: '00000000-0000-0000-0000-000000000000' },
+      { campaignListId: 'invalid' },
+      { clientSecret: 'x' },
+    ])
+      expect(() => validate({ ...actual, SHAREPOINT: { ...lists, ...invalid } }, 'release')).toThrow(
+        'SHAREPOINT_CONFIG',
+      );
+    for (const invalid of [
+      { PERSONAL_FEATURES: ['arbitrary'] },
+      { BOOKING_HOSTS: ['*'] },
+      { CAMPAIGN_IMAGE_HOSTS: ['https://example.test'] },
+      { CAMPAIGN_LINK_HOSTS: ['good.test@external.test'] },
+    ])
+      expect(() => validate({ ...actual, ...invalid }, 'release')).toThrow();
+  });
   it('derives development and production manifests from exactly the same configuration', () => {
     const dev = validate(actual, 'development');
     const prod = validate(actual, 'release');

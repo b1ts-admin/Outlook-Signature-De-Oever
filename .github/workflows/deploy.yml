@@ -66,6 +66,7 @@ jobs:
           PUBLIC_BASE_URL: ${{ needs.site.outputs.base }}
           ENTRA_TENANT_ID: ${{ vars.ENTRA_TENANT_ID }}
           ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+          SHAREPOINT_CONFIG: ${{ vars.SHAREPOINT_CONFIG }}
         run: |
           if [[ -z "$ENTRA_CLIENT_ID" && -z "$ENTRA_TENANT_ID" ]]; then
             echo "::warning::Both public Entra variables are unset. Publishing setup-pending mode."

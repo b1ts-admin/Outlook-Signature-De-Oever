@@ -13,6 +13,7 @@ declare global {
 }
 
 buildFixture();
+buildFixture(true);
 const binary =
   process.env.CHROME_BIN ??
   ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((path) => existsSync(path));
@@ -29,6 +30,7 @@ async function pageFor(
     'normal' | 'signin' | 'shared' | 'sharedTab' | 'plain' | 'support' | 'calendar' | 'sharedCalendar',
   dark = false,
   parent?: BrowserContext,
+  connected = false,
 ) {
   const page = parent
     ? await parent.newPage()
@@ -52,8 +54,9 @@ async function pageFor(
     }
     if (url.origin === origin) {
       const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      const path = resolve('build/test-site', file);
-      assert.ok(path.startsWith(resolve('build/test-site')));
+      const base = connected ? 'build/test-sharepoint' : 'build/test-site';
+      const path = resolve(base, file);
+      assert.ok(path.startsWith(resolve(base)));
       return route.fulfill({ path });
     }
     if (
@@ -68,6 +71,7 @@ async function pageFor(
         window.Office = fixture.office;
         window.nestedAppAuthBridge=fixture.bridge;
         window.fetch=fixture.mockFetch;
+        fixture.lists.connected=${connected};
         fixture.settings.interact=${mode === 'signin'};
         if (${mode === 'shared' || mode === 'sharedTab' || mode === 'sharedCalendar'}) {
           fixture.openShared(${mode !== 'shared'});
@@ -130,7 +134,159 @@ async function checkPage(page: Page, name: string) {
   );
 }
 
+async function checkPreferences() {
+  const page = await pageFor(360, 'normal', false, undefined, true);
+  const host = () => page.evaluate(() => window.testHost.lists);
+  await page.locator('#editor').waitFor();
+  assert.equal(await page.locator('#warnings').innerText(), '');
+  assert.deepEqual((await host()).reads.sort(), ['campaign', 'personal']);
+  const preview = page.locator('#preview');
+  assert.match(await preview.innerText(), /Maandag tot donderdag/);
+  assert.match(await preview.innerText(), /Fijne feestdagen/);
+  await page.locator('#edit').click();
+  await page.locator('#pref-hours').fill('Elke werkdag van 8 tot 16 uur');
+  await page.locator('#pref-bookings').fill('https://untrusted.test/book/other');
+  await page.locator('#save').click();
+  await page.locator('#state[data-tone="error"]').waitFor();
+  assert.match(await page.locator('#status').innerText(), /boekingspagina/);
+  assert.deepEqual((await host()).writes, []);
+  const booking = 'https://outlook.office.com/bookwithme/user/example?one=1&two=2';
+  await page.locator('#pref-bookings').fill(booking);
+  await page.locator('#pref-start').fill('2026-03-26');
+  await page.locator('#pref-start-time').fill('09:30');
+  await page.locator('#pref-end').fill('2026-03-20');
+  await page.locator('#save').click();
+  assert.match(await page.locator('#status').innerText(), /einddatum/);
+  await page.locator('#pref-end').fill('2026-03-27');
+  await page.locator('#pref-end-time').fill('18:30');
+  await page.locator('#pref-note').fill('Een korte mededeling.');
+  await page.evaluate(() => window.testHost.changed());
+  await checkPage(page, 'settings');
+  await page.locator('#save').click();
+  await page.locator('#state[data-tone="success"]').waitFor();
+  assert.deepEqual((await host()).writes, ['PATCH']);
+  assert.equal((await host()).row?.AbsenceStart, '2026-03-26T09:30');
+  assert.equal(await page.evaluate(() => window.testHost.settings.writes), 0);
+  assert.match(await preview.innerText(), /Elke werkdag/);
+  assert.equal(
+    await preview.getByRole('link', { name: 'Maak een afspraak met mij' }).getAttribute('href'),
+    booking,
+  );
+  await page.locator('#refresh').click();
+  await page.locator('#edit').click();
+  assert.equal(await page.locator('#pref-end-time').inputValue(), '18:30');
+  await page.locator('#clear-period').click();
+  assert.equal(await page.locator('#pref-end-time').inputValue(), '');
+  await page.locator('#cancel').click();
+  assert.deepEqual((await host()).writes, ['PATCH']);
+  await page.locator('#insert').click();
+  await page.locator('#state[data-tone="success"]').waitFor();
+  const markup = await page.evaluate(() => window.testHost.settings.markup);
+  assert.match(markup, /Elke werkdag/);
+  assert.match(markup, /one=1&amp;two=2/);
+  await page.evaluate(() => {
+    window.testHost.settings.bcc = ['someone@outside.test'];
+    window.testHost.changed();
+  });
+  await page.locator('#variant').filter({ hasText: 'Extern' }).waitFor();
+  await page.locator('[data-choice="internal"]').click();
+  assert.doesNotMatch(await preview.innerText(), /Elke werkdag|Maak een afspraak|Een korte mededeling/);
+  await page.locator('#insert').click();
+  await page.locator('#state[data-tone="success"]').waitFor();
+  assert.doesNotMatch(
+    await page.evaluate(() => window.testHost.settings.markup),
+    /Elke werkdag|bookwithme/,
+  );
+  await page.locator('#edit').click();
+  await page.evaluate(() => {
+    window.testHost.lists.conflict = true;
+  });
+  await page.locator('#save').click();
+  await page.locator('#state[data-tone="error"]').waitFor();
+  assert.match(await page.locator('#status').innerText(), /intussen gewijzigd/);
+  assert.deepEqual((await host()).writes, ['PATCH']);
+  await page.locator('#retry').click();
+  await page.locator('#editor').waitFor();
+  await page.evaluate(() => {
+    window.testHost.lists.row = null;
+    window.testHost.lists.conflict = false;
+  });
+  await page.locator('#refresh').click();
+  await page.locator('#edit').click();
+  assert.equal(await page.locator('#pref-audience').inputValue(), 'Intern');
+  assert.equal(await page.locator('#pref-hours').inputValue(), '');
+  await page.locator('#pref-audience').selectOption('Beide');
+  await page.locator('#pref-note').fill('Nieuwe gegevens');
+  await page.locator('#save').click();
+  await page.locator('#state[data-tone="success"]').waitFor();
+  assert.deepEqual((await host()).writes, ['PATCH', 'POST']);
+  assert.match(await preview.innerText(), /Nieuwe gegevens/);
+  await page.evaluate(() => {
+    window.testHost.lists.row!.BookingUrl = 'https://removed.test/book/old';
+  });
+  await page.locator('#refresh').click();
+  await page.locator('#issues').waitFor();
+  await page.locator('#edit').click();
+  await page.locator('#review-settings').waitFor();
+  assert.equal(await page.locator('#pref-bookings').inputValue(), '');
+  assert.equal(await page.locator('#pref-note').inputValue(), 'Nieuwe gegevens');
+  await page.locator('#save').click();
+  await page.locator('#state[data-tone="success"]').waitFor();
+  assert.ok(await page.locator('#issues').isHidden());
+  assert.equal((await host()).row?.BookingUrl, '');
+  await page.evaluate(() => {
+    window.testHost.lists.deny = true;
+  });
+  await page.locator('#refresh').click();
+  await page.locator('#connect').waitFor();
+  assert.ok(await page.locator('#edit').isHidden());
+  assert.match(await preview.innerText(), /Sam Voorbeeld/);
+  assert.doesNotMatch(await preview.innerText(), /Nieuwe gegevens|feestdagen/);
+  assert.equal(await page.evaluate(() => window.testHost.calls.includes('GetTokenPopup')), false);
+  await page.evaluate(() => {
+    window.testHost.lists.deny = false;
+    window.testHost.lists.prompt = true;
+  });
+  await page.locator('#connect').click();
+  await page.locator('#edit').waitFor();
+  assert.equal(await page.evaluate(() => window.testHost.settings.consent), true);
+  await page.close();
+
+  for (const mode of ['sharedTab', 'sharedCalendar'] as const) {
+    const shared = await pageFor(mode === 'sharedTab' ? 320 : 280, mode, true, undefined, true);
+    await shared.locator('#signers').waitFor();
+    const current = shared.locator('#preview');
+    const text = await current.innerText();
+    assert.match(text, /Dienst opvang/);
+    assert.match(text, /Francine: 0470/);
+    assert.match(text, /team@deoever.be/);
+    assert.match(text, /Fijne feestdagen/);
+    assert.doesNotMatch(text, /Sam Voorbeeld|Maandag tot donderdag|Teamlid/);
+    await checkPage(shared, 'connected-' + mode);
+    await shared.locator('#insert').click();
+    await shared.locator('#state[data-tone="success"]').waitFor();
+    const item = await shared.evaluate(() => window.testHost.settings);
+    assert.match(mode === 'sharedTab' ? item.markup : item.body, /Team permanentie/);
+    await shared.locator('[data-signer="personal"]').click();
+    assert.match(await current.innerText(), /Sam Voorbeeld/);
+    if (mode === 'sharedTab') assert.match(await current.innerText(), /Maandag tot donderdag/);
+    await shared.locator('#edit').click();
+    await checkPage(shared, 'settings-' + mode);
+    await shared.locator('#cancel').click();
+    await shared.locator('[data-signer="shared"]').click();
+    await shared.evaluate(() => {
+      window.testHost.lists.missingShared = true;
+    });
+    await shared.locator('#refresh').click();
+    await shared.locator('#issues').waitFor();
+    assert.match(await current.innerText(), /Testteam/);
+    assert.doesNotMatch(await current.innerText(), /Sam Voorbeeld|Teamlid/);
+    await shared.close();
+  }
+}
+
 try {
+  await checkPreferences();
   await checkSeparateTabs();
   for (const width of [320, 390, 820, 1440]) {
     const web = await pageFor(width, 'support');
@@ -144,6 +300,8 @@ try {
     for (const [section, instruction] of [
       ['gedeeld-postvak', 'Een ander postvak openen'],
       ['agenda', 'zonder deelnemers'],
+      ['mijn-instellingen', 'Microsoft Bookings'],
+      ['campagnes', 'feestwens'],
     ] as const) {
       const help = web.locator('#' + section);
       await help.locator('summary').click();
@@ -180,7 +338,7 @@ try {
     });
     await pane.locator('#insert').click();
     await pane.locator('#editor[hidden]').waitFor({ state: 'attached' });
-    await pane.locator('[data-tone="error"]').waitFor();
+    await pane.locator('#state[data-tone="error"]').waitFor();
     assert.equal(await pane.evaluate(() => window.testHost.settings.writes), 1);
     assert.ok(await pane.locator('#editor').isHidden());
     await pane.close();
@@ -282,7 +440,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(unexpected, []);
   console.log(
-    'Browser checks passed for the support site, email, shared-mailbox tabs, calendars, sign-in and plain text.',
+    'Browser checks passed for personal settings, list permissions, campaigns, support, email, shared-mailbox tabs, calendars, sign-in and plain text.',
   );
 } finally {
   await browser.close();

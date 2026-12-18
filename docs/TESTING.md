@@ -8,12 +8,17 @@ Run in a clean source checkout with Node 24 LTS. The application has no running 
 npm.cmd ci --ignore-scripts
 npm.cmd run check
 npm.cmd run test:browser
+.\tests\Setup-SharePoint.Tests.ps1
 npm.cmd audit
 ```
 
 `npm run check` performs TypeScript, ESLint, Prettier, Vitest, a development bundle and a production-style example. Vitest builds its own release fixture, executes the IIFE without browser storage or a DOM and simulates Office callbacks and the MSAL broker. Tests cover alignment, duplicate numbers, label rules, safe HTML, disclaimer fidelity, recipient changes, shared senders, errors, quoted replies, send validation, authentication and configuration. Test sites remain under ignored `build/`, isolated from deployable output.
 
 The browser suite uses Playwright Core with installed Chrome or Chromium. Set `$env:CHROME_BIN` to the browser executable if necessary. It intercepts all requests and exercises the built task pane and support pages at multiple widths, including dark mode. It opens a personal draft and a shared draft in separate simulated Outlook tabs under the same browser profile. The add-in runs in a cross-origin frame in each tab. The suite also exercises calendar insertion and the actual MSAL browser controller with a simulated authorization code, PKCE verifier and Graph response. Inspect `build/screens/` for the screenshots. No live mailbox is used. A real Microsoft 365 pilot is still required.
+
+The [PowerShell contract test](../tests/Setup-SharePoint.Tests.ps1) runs offline on PowerShell 7.2 or newer. It replaces the Graph cmdlets with local functions and checks list creation, schema failure, the exact grant targets and roles, dry runs, repeat runs, public configuration and targeted revocation. No consent or Graph module is needed for that test.
+
+The connected browser and event fixtures use three simulated lists. They exercise the Dutch settings editor, UTC and Belgian date boundaries, filtered list reads, separate NAA scopes, cross-account rejection, conflicts, shared contact cards, principal changes, audience selection, calendar insertion and campaign replacement. Before enabling the production variable complete [the two-account SharePoint test](SHAREPOINT.md#test-privacy-with-two-ordinary-accounts). Include a test of direct links to personal items. Then verify **Mijn instellingen** in both supported clients, clear an optional field, review a temporary campaign, change a team phone and confirm that the original employee settings remain unchanged.
 
 After providing the public settings, run the following for the current project.
 

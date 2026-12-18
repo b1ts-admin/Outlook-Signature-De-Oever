@@ -19,6 +19,21 @@ export type Problem =
   | 'calendarSelection'
   | 'calendarDuplicate'
   | 'sharedChoice'
+  | 'badPeriod'
+  | 'badBooking'
+  | 'badText'
+  | 'badSettings'
+  | 'listAccess'
+  | 'listUnsupported'
+  | 'listOffline'
+  | 'listConflict'
+  | 'listOwner'
+  | 'listReview'
+  | 'listSave'
+  | 'campaignData'
+  | 'sharedData'
+  | 'personalData'
+  | 'settingsCheck'
   | 'reviewShared'
   | 'staleShared';
 
@@ -64,6 +79,30 @@ export const messages: Record<Problem, string> = {
     'Er staat al een handtekening in de beschrijving. Verwijder die eerst als je ze wilt vervangen.',
   sharedChoice:
     'Kies in Handtekeningen de handtekening van het gedeelde postvak of je eigen handtekening.',
+  badPeriod: 'Vul een geldige begin- en einddatum in. Het einde mag niet vóór het begin liggen.',
+  badBooking: 'Vul een geldige HTTPS-link naar een goedgekeurde boekingspagina in.',
+  badText: 'Gebruik korte tekst zonder HTML of webadressen. Vul je boekingslink in het aparte veld in.',
+  badSettings: 'Controleer je instellingen en probeer opnieuw.',
+  listAccess:
+    'We hebben geen toegang tot alle handtekeninggegevens. Meld je opnieuw aan met je werkaccount. Lukt het nog niet? Neem contact op met de ICT-helpdesk.',
+  listUnsupported:
+    'Je kunt de basishandtekening gebruiken. Open Outlook op het web of het nieuwe Outlook voor Windows om ook de SharePoint-gegevens te gebruiken.',
+  listOffline: 'We kunnen de extra gegevens niet ophalen. Controleer het voorbeeld en kies Vernieuwen.',
+  listConflict:
+    'Je instellingen zijn intussen gewijzigd. Vernieuw het voorbeeld en controleer de gegevens voor je opnieuw opslaat.',
+  listReview:
+    'Sommige aanvullingen zijn niet meer geldig. Controleer de lege velden en de ontvangers bij Mijn instellingen. Bij het opslaan vervang je de ongeldige waarden.',
+  listOwner:
+    'Je persoonlijke instellingen konden niet veilig worden gekoppeld. Neem contact op met de ICT-helpdesk.',
+  listSave: 'We konden het opslaan niet bevestigen. Vernieuw je instellingen voor je opnieuw probeert.',
+  campaignData:
+    'Een campagne kon niet worden geladen. Controleer het voorbeeld en verwittig zo nodig de ICT-helpdesk.',
+  sharedData:
+    'Er zijn geen bruikbare contactgegevens voor dit postvak. Je ziet alleen de gegevens uit Outlook.',
+  personalData:
+    'Je persoonlijke aanvullingen zijn niet beschikbaar. Controleer je handtekening en kies Vernieuwen.',
+  settingsCheck:
+    'De extra handtekeninggegevens konden niet volledig worden gecontroleerd. Kijk je handtekening na voor je verzendt.',
   reviewShared:
     'Controleer je handtekening voor dit postvak. Open Handtekeningen en kies zo nodig een andere versie.',
   cancelled: 'Je bent niet aangemeld. Kies Aanmelden om het opnieuw te proberen.',

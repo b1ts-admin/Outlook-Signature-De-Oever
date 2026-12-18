@@ -15,6 +15,8 @@ const formats: Record<string, RegExp> = {
   json: /application\/json/,
   xml: /xml/,
   png: /image\/png/,
+  jpg: /image\/jpeg/,
+  jpeg: /image\/jpeg/,
   css: /text\/css/,
 };
 const files = readdirSync('dist', { recursive: true, withFileTypes: true })

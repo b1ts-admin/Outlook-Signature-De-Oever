@@ -1,10 +1,8 @@
 import { getProfile, naaSupported } from '../auth/naa.ts';
 import { config } from '../config.ts';
 import { AddinError, codeOf, messages, type Problem } from '../domain/errors.ts';
-import { normalize } from '../domain/profile.ts';
-import { signature } from '../domain/signature.ts';
 import { validSignature } from '../domain/validation.ts';
-import { apply, prepare } from '../outlook/compose.ts';
+import { apply, prepare, signatureFor } from '../outlook/compose.ts';
 import {
   currentSender,
   format,
@@ -45,11 +43,13 @@ async function validate(item: Office.MessageCompose): Promise<Result> {
     throw error;
   }
   if (!naaSupported()) return alert('auth');
-  const raw = await getProfile(mailbox);
+  const prepared = await prepare(item, getProfile);
   const [body, variant] = await Promise.all([readBody(item), recipients(item)]);
-  const expected = signature(normalize(raw, config.CONTACT_LABELS), variant, config);
+  const expected = signatureFor(prepared, 'personal', variant, variant);
   if ((await sender(item)) !== mailbox || message() !== item) throw new AddinError('changed');
-  return validSignature(body, expected) ? allowed : alert('validation');
+  if (config.SHAREPOINT && (await recipients(item)) !== variant) throw new AddinError('changed');
+  if (validSignature(body, expected)) return allowed;
+  return alert(Object.keys(prepared.lists.issues).length ? 'settingsCheck' : 'validation');
 }
 
 async function autoApply(
@@ -68,7 +68,9 @@ async function autoApply(
     if (last === stamp(variant, type)) return;
   }
   if (!active()) return;
-  const prepared = await prepare(item, getProfile);
+  const prepared = await prepare(item, getProfile, 'event', { active });
+  // On an audience change a previous internal-only note must not survive a
+  // list outage. Render the available data and surface the incomplete check.
   await apply(prepared, 'auto', active);
 }
 
