@@ -6,6 +6,12 @@ Creates the signature list schema, checks it, or manages the three selected-list
 Plan is offline. All other modes require Microsoft.Graph.Authentication and an interactive
 administrator. The script never reads list items or changes human permissions. Follow
 docs/SHAREPOINT.md to set item-level privacy and human permissions before Grant.
+.PARAMETER SignIn
+Default uses the Graph SDK's normal interactive flow. Browser selects the system
+browser for a custom setup app and restores the SDK's previous WAM preference.
+DeviceCode is an explicit choice only for organisations permitting that flow.
+.EXAMPLE
+.\Setup-SharePoint.ps1 @setup -Mode Create -SignIn Browser -WhatIf
 #>
 [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
 param(
@@ -15,6 +21,8 @@ param(
     [guid]$AddinClientId,
     [uri]$SiteUrl,
     [guid]$SetupClientId,
+    [ValidateSet('Default','Browser','DeviceCode')]
+    [string]$SignIn = 'Default',
     [switch]$PermissionsReviewed
 )
 
@@ -225,6 +233,62 @@ function Get-SignatureAppGrant {
     }
 }
 
+function Get-SignatureSignInError {
+    param([System.Management.Automation.ErrorRecord]$Failure)
+    # Use known codes and fixed guidance only. The underlying SDK exception may
+    # contain an account name, tenant information or an authentication challenge.
+    $messages = @(
+        if ($Failure.ErrorDetails) { $Failure.ErrorDetails.Message }
+        $exception = $Failure.Exception
+        for ($i = 0; $exception -and $i -lt 12; $i++) {
+            $exception.Message
+            $exception = $exception.InnerException
+        }
+    ) -join ' '
+    $code = [regex]::Match($messages, '(?i)\bAADSTS[0-9]{4,10}\b').Value.ToUpperInvariant()
+    $reason = if ($code) { " ($code)" } else { '' }
+    $hint = switch -Regex ($code) {
+        '^AADSTS(50011|500113)$' {
+            'Check the setup app under Mobile and desktop applications. Register http://localhost for the browser and the Windows broker redirect with the setup client ID for WAM.'
+            break
+        }
+        '^AADSTS(700016|50020|90002)$' {
+            'Check the directory tenant ID, setup application client ID and administrator account in the same tenant.'
+            break
+        }
+        '^AADSTS50105$' {
+            'Assign the operator to the setup enterprise application under Users and groups.'
+            break
+        }
+        '^AADSTS(65001|65004|90094)$' {
+            "Check consent for the delegated $scope permission on the administrator client."
+            break
+        }
+        '^AADSTS7000218$' {
+            'Use a desktop public client for setup. Check its platform and allowed sign-in method. No client secret is needed.'
+            break
+        }
+        '^AADSTS(53[0-9]+|50076|50079)$' {
+            'Review the sign-in policy result and satisfy MFA and device requirements. Keep Conditional Access in force.'
+            break
+        }
+        default {
+            if ($messages -match 'Could not load file or assembly|Method not found|Could not load type') {
+                'Start a clean pwsh -NoProfile session with an up-to-date Microsoft.Graph.Authentication module.'
+            } elseif (!$code -and $SignIn -eq 'Default' -and $connect.ContainsKey('ClientId')) {
+                'If no Windows prompt appeared, check the desktop redirects and retry with -SignIn Browser -WhatIf.'
+            } elseif ($SignIn -eq 'Browser') {
+                'Check the default browser, the http://localhost desktop redirect on the setup app and the installed Microsoft.Graph.Authentication version.'
+            } elseif ($SignIn -eq 'DeviceCode') {
+                'Confirm the setup client and organisation permit device code sign-in. Do not change tenant policy to bypass a block.'
+            } else {
+                'Check the administrator login, setup app configuration and Microsoft.Graph.Authentication module in a clean pwsh -NoProfile session.'
+            }
+        }
+    }
+    return "Graph administrator sign-in failed$reason. No SharePoint requests were made. $hint Review Entra ID > Monitoring & health > Sign-in logs. See docs/SHAREPOINT.md."
+}
+
 $scope = switch ($Mode) {
     'Create' { 'Sites.Manage.All' }
     'Verify' { 'Sites.Read.All' }
@@ -241,9 +305,54 @@ if ($PSBoundParameters.ContainsKey('SetupClientId')) {
     if ($SetupClientId -eq [guid]::Empty) { throw 'Invalid administrator client ID.' }
     $connect.ClientId = $SetupClientId.ToString()
 }
-Write-Host "Administrator session only. Delegated scope for $Mode is $scope."
+if ($SignIn -eq 'Browser') {
+    if (!$connect.ContainsKey('ClientId')) {
+        throw 'Browser sign-in requires a separate SetupClientId. The standard Graph PowerShell client always uses WAM on Windows.'
+    }
+    $optionCommand = Get-Command Set-MgGraphOption -ErrorAction SilentlyContinue
+    if (!$optionCommand -or !$optionCommand.Parameters.ContainsKey('DisableLoginByWAM') -or
+        !(Get-Command Get-MgGraphOption -ErrorAction SilentlyContinue)) {
+        throw 'Browser selection requires a newer Microsoft.Graph.Authentication module. Update the module and reopen pwsh -NoProfile.'
+    }
+}
+if ($SignIn -eq 'DeviceCode') {
+    $connect.UseDeviceCode = $true
+    Write-Host 'Use only the device code shown in this session. Never send the code to another person.'
+}
+Write-Host "Administrator sign-in ($SignIn). Delegated scope for $Mode is $scope."
+$connected = $false
 try {
-    Connect-MgGraph @connect | Out-Null
+    # This SDK option persists across PowerShell sessions. Change it only on
+    # explicit request and restore it before making even a read-only site call.
+    $restoreWam = $false
+    try {
+        if ($SignIn -eq 'Browser') {
+            $original = (Get-MgGraphOption -ErrorAction Stop).DisableLoginByWAM
+            if ($original -isnot [bool]) { throw 'Unable to read the current Graph PowerShell WAM preference.' }
+            if (!$original) {
+                $restoreWam = $true
+                Set-MgGraphOption -DisableLoginByWAM $true -ErrorAction Stop | Out-Null
+                if (!(Get-MgGraphOption -ErrorAction Stop).DisableLoginByWAM) {
+                    throw 'Graph PowerShell could not select the system browser. Check the installed authentication module.'
+                }
+            }
+        }
+        try {
+            Connect-MgGraph @connect -ErrorAction Stop | Out-Null
+            $connected = $true
+        } catch {
+            throw (Get-SignatureSignInError $_)
+        }
+    } finally {
+        if ($restoreWam) {
+            try {
+                Set-MgGraphOption -DisableLoginByWAM $original -ErrorAction Stop | Out-Null
+                if ((Get-MgGraphOption -ErrorAction Stop).DisableLoginByWAM -ne $original) { throw 'Preference mismatch.' }
+            } catch {
+                throw 'Could not restore the Graph SDK preference. Run Set-MgGraphOption -DisableLoginByWAM $false in PowerShell. No SharePoint requests were made.'
+            }
+        }
+    }
     $context = Get-MgContext
     if ($context.AuthType -ne 'Delegated' -or $context.TenantId -ne $TenantId.ToString() -or
         $context.ClientId -eq $AddinClientId.ToString() -or
@@ -302,7 +411,11 @@ try {
         }
     )
     if ($Mode -eq 'Create') {
-        Write-Host 'No app permissions were granted. Secure the human and item-level permissions in SharePoint now.'
+        if ($WhatIfPreference) {
+            Write-Host 'Sign-in and site read succeeded. Dry run complete. No lists were created. Repeat without -WhatIf to create missing lists.'
+        } else {
+            Write-Host 'No app permissions were granted. Secure the human and item-level permissions in SharePoint now.'
+        }
         return
     }
     # Preflight all lists before the first grant. A subsequent run safely resumes partial work.
@@ -339,5 +452,5 @@ try {
         ConvertTo-Json -InputObject $config -Compress
     }
 } finally {
-    Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
+    if ($connected) { Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null }
 }

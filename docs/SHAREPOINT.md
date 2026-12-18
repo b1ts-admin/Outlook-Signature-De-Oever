@@ -63,7 +63,32 @@ $setup = @{
 .\scripts\Setup-SharePoint.ps1 @setup -Mode Create
 ```
 
-Replace the placeholders before running the live commands. Each online mode signs in interactively with a process-scoped context and disconnects on exit. `-WhatIf` reads metadata without writing. `Plan` needs no Graph module. `Create` can be repeated after a partial run. It stops on a conflicting schema and leaves existing columns and data intact. If a freshly created column has not propagated yet, allow time for SharePoint and run `Create` again. If a setting is missing, use the reference below to correct that column in the list and rerun.
+Replace the placeholders before running the live commands. Each online mode signs in interactively with a process-scoped context and disconnects on exit. `-WhatIf` still needs administrator sign-in and reads site metadata. It skips SharePoint writes. Entra can still prompt for consent, so review the application and delegated scope. `Plan` works completely offline. `Create` can be repeated after a partial run. It stops on a conflicting schema and leaves existing columns and data intact. If a freshly created column has not propagated yet, allow time for SharePoint and run `Create` again. If a setting is missing, use the reference below to correct that column in the list and rerun.
+
+### No sign-in window on Windows
+
+If `Connect-MgGraph` reports `InteractiveBrowserCredential authentication failed` before any list output, the script has not called SharePoint. That message alone does not identify the cause. The Windows Web Account Manager (WAM) prompt, local module dependencies and the administrator app configuration can all affect sign-in.
+
+1. Use the latest [setup script](../scripts/Setup-SharePoint.ps1) from the source ZIP. Replace your old copy if `(Get-Command .\Setup-SharePoint.ps1).Parameters.ContainsKey('SignIn')` returns `False` from the `scripts` folder.
+2. With a separate `SetupClientId`, open **Entra → App registrations → your setup app → Authentication → Mobile and desktop applications**. Confirm that `http://localhost` is registered for the system browser. For WAM, also register `ms-appx-web://Microsoft.AAD.BrokerPlugin/SETUP_CLIENT_ID` with the setup app's actual Application (client) ID. Leave the Outlook SPA registration alone.
+3. Check that the signed-in operator is assigned to the setup enterprise application if assignment is required. For `Create` the setup app needs delegated Microsoft Graph `Sites.Manage.All`. Keep these administrator scopes off the Outlook app.
+4. In PowerShell 7, from the **scripts** folder, use the same `$setup` hashtable as above. The next command chooses the normal system browser for each setup mode in this session.
+
+```powershell
+$setup['SignIn'] = 'Browser'
+.\Setup-SharePoint.ps1 @setup -Mode Create -WhatIf
+```
+
+Wait for **Sign-in and site read succeeded**. Confirm that the proposed lists are on the intended site. Then run `.\Setup-SharePoint.ps1 @setup -Mode Create`. Continue with [step 4](#4-secure-the-human-permissions-before-granting-the-app-access). From the repository root use `.\scripts\Setup-SharePoint.ps1` instead. You can also pass `-SignIn Browser` on an individual command. To return to the SDK default set `$setup['SignIn'] = 'Default'`.
+
+Microsoft's [browser selection option](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/set-mggraphoption?view=graph-powershell-1.0) is persistent and works only with a custom client ID. Browser mode temporarily sets the current user's Graph PowerShell preference and restores it immediately after sign-in, even on failure. Avoid simultaneous Graph PowerShell sign-ins during that prompt. If you forcibly terminate PowerShell during the prompt, check `Get-MgGraphOption` in a new session. If the previous `DisableLoginByWAM` value was `False`, restore it using `Set-MgGraphOption -DisableLoginByWAM $false`. No Windows account or organisational security policy is changed.
+
+#### If the retry still fails
+
+- Check the loaded module with `(Get-Command Connect-MgGraph).Module.Version`. If browser selection is unavailable or dependencies conflict, install the current module in a clean PowerShell 7 session with `Install-Module Microsoft.Graph.Authentication -Repository PSGallery -Scope CurrentUser -Force`. Close the shell, start `pwsh -NoProfile`, restore `$setup` and retry. The browser preference and parameter binding were tested with Microsoft.Graph.Authentication 2.42.0.
+- In **Entra ID → Monitoring & health → Sign-in logs**, filter by the setup application, account and attempt time. Check the failure reason and Conditional Access result. If no entry appears, check the local browser and module before changing permissions. The script displays only recognised error codes and fixed guidance. For support, share only the `AADSTS` number and module version. Keep error dumps, tokens, claims and sign-in codes private.
+- `AADSTS50011` points to the redirect URI, `AADSTS50105` to assignment, `AADSTS65001` to consent and `AADSTS53003` to a Conditional Access block. Meet the indicated policy requirements. A subsequent SharePoint HTTP 403 means the login completed and you should check the operator's site rights and the requested delegated scope.
+- Only if your organisation already permits [device code sign-in](https://learn.microsoft.com/en-us/entra/identity/conditional-access/policy-block-authentication-flows) and the administrator client supports it, you may choose `$setup['SignIn'] = 'DeviceCode'` and repeat the dry run. This uses [Connect-MgGraph -UseDeviceCode](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.authentication/connect-mggraph?view=graph-powershell-1.0). Use only the code your own PowerShell command generates. Never share it. The script never switches methods automatically. Keep MFA and Conditional Access enforced and leave public client flows disabled on the Outlook app.
 
 ## 4. Secure the human permissions before granting the app access
 

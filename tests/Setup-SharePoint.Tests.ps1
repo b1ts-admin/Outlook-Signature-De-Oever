@@ -1,5 +1,5 @@
 #requires -Version 7.2
-# Offline contract test. The four local functions below replace all Microsoft.Graph calls.
+# Offline contract test. Local functions below replace all Microsoft.Graph calls.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $setup = Join-Path $PSScriptRoot '../scripts/Setup-SharePoint.ps1'
@@ -13,16 +13,37 @@ $arguments = @{
 $state = @{
     sessions=0; closed=0; creates=0; grants=0; revokes=0; allLists=@{}; scopes=@()
     brokenPage=$false; badColumn=$false; badRole=$false; wrongTenant=$false
+    signInFailure=''; attempts=0; browser=$false; browserAtLogin=$false; deviceAtLogin=$false
+    optionWrites=0; graphCalls=0; restorationError=$false
 }
 $plan = & $setup -Mode Plan | ConvertFrom-Json -AsHashtable
 if ($plan.Count -ne 3 -or ($plan.role -join ',') -ne 'write,read,read') { throw 'Incorrect plan.' }
 
+function Get-MgGraphOption {
+    [CmdletBinding()]
+    param()
+    @{DisableLoginByWAM=$state.browser}
+}
+function Set-MgGraphOption {
+    [CmdletBinding()]
+    param([bool]$DisableLoginByWAM)
+    if ($state.restorationError -and !$DisableLoginByWAM) { throw 'Fixture restore failure.' }
+    $state.optionWrites++
+    $state.browser = $DisableLoginByWAM
+}
 function Connect-MgGraph {
     [CmdletBinding()]
-    param($TenantId,$ClientId,$Scopes,$ContextScope,[switch]$NoWelcome,$Environment)
-    if ($TenantId -ne $arguments.TenantId -or $ClientId -ne $arguments.SetupClientId -or
+    param($TenantId,$ClientId,$Scopes,$ContextScope,[switch]$NoWelcome,$Environment,[switch]$UseDeviceCode)
+    if ($TenantId -ne $arguments.TenantId -or ($ClientId -and $ClientId -ne $arguments.SetupClientId) -or
         $ContextScope -ne 'Process' -or $Environment -ne 'Global' -or !$NoWelcome) {
         throw 'Incorrect administrator context.'
+    }
+    $state.attempts++
+    $state.browserAtLogin=$state.browser
+    $state.deviceAtLogin=[bool]$UseDeviceCode
+    if ($state.signInFailure) {
+        $inner = [System.Exception]::new($state.signInFailure + ' private-example@invalid.test token-placeholder')
+        throw [System.Exception]::new('InteractiveBrowserCredential authentication failed:', $inner)
     }
     $state.sessions++
     $state.scopes += $Scopes
@@ -39,6 +60,7 @@ function Disconnect-MgGraph {
 function Invoke-MgGraphRequest {
     [CmdletBinding()]
     param($Method,$Uri,$OutputType,$Body,$ContentType)
+    $state.graphCalls++
     if ($OutputType -ne 'Hashtable' -or $Uri.Contains('/items')) { throw 'Unexpected administrative request.' }
     $base = 'https://graph.microsoft.com/v1.0/sites/'
     $root = $base + $fixture.siteId + '/lists'
@@ -102,6 +124,7 @@ function Invoke-MgGraphRequest {
 function Assert-SetupFails {
     param([scriptblock]$Action,[string]$Expected)
     try { & $Action } catch {
+        if ($_.Exception.Message -match 'private-example|token-placeholder') { throw 'Authentication details escaped the error boundary.' }
         if ($_.Exception.Message -like "*$Expected*") { return }
         throw
     }
@@ -118,7 +141,48 @@ Assert-SetupFails { & $setup @bad -Mode Create } 'XML manifest ID'
 $bad = $arguments.Clone()
 $bad.SiteUrl = 'https://example.sharepoint.com@outside.test/sites/Handtekeningen'
 Assert-SetupFails { & $setup @bad -Mode Create } 'dedicated site'
-if ($state.sessions) { throw 'Preflight should be offline.' }
+$standard = $arguments.Clone()
+$standard.Remove('SetupClientId')
+Assert-SetupFails { & $setup @standard -Mode Create -SignIn Browser -WhatIf } 'requires a separate SetupClientId'
+if ($state.attempts) { throw 'Preflight should be offline.' }
+
+# The account picker can fail before displaying any UI. No automatic method change is allowed.
+$state.signInFailure='No Windows prompt'
+Assert-SetupFails { & $setup @arguments -Mode Create -WhatIf } '-SignIn Browser -WhatIf'
+if ($state.attempts -ne 1 -or $state.optionWrites -or $state.deviceAtLogin -or $state.closed) {
+    throw 'The default flow retried, changed the SDK option or disconnected an unrelated context.'
+}
+foreach ($test in @(
+    @('AADSTS50011','desktop applications'),
+    @('AADSTS50105','Assign the operator'),
+    @('AADSTS65001','delegated Sites.Manage.All'),
+    @('AADSTS53003','Conditional Access'),
+    @('AADSTS700016','directory tenant ID'),
+    @('AADSTS7000218','public client'),
+    @('AADSTS123456','AADSTS123456')
+)) {
+    $state.signInFailure = $test[0]
+    Assert-SetupFails { & $setup @arguments -Mode Create -SignIn Browser -WhatIf } $test[1]
+    if ($state.browser -or !$state.browserAtLogin -or $state.deviceAtLogin) { throw 'Browser sign-in cleanup failed.' }
+}
+$state.signInFailure=''
+$state.restorationError=$true
+Assert-SetupFails { & $setup @arguments -Mode Create -SignIn Browser -WhatIf } 'Could not restore'
+if ($state.graphCalls -or $state.sessions -ne $state.closed) { throw 'SharePoint was called after a sign-in or restore failure.' }
+$state.restorationError=$false
+$state.browser=$false
+$changes = $state.optionWrites
+& $setup @arguments -Mode Create -SignIn Browser -WhatIf
+if (!$state.browserAtLogin -or $state.browser -or $state.optionWrites -ne ($changes+2)) { throw 'Browser preference not restored.' }
+$state.browser=$true
+$changes = $state.optionWrites
+& $setup @arguments -Mode Create -SignIn Browser -WhatIf
+if (!$state.browserAtLogin -or !$state.browser -or $state.optionWrites -ne $changes) { throw 'An existing browser preference was overwritten.' }
+$state.browser=$false
+& $setup @arguments -Mode Create -SignIn DeviceCode -WhatIf
+if (!$state.deviceAtLogin -or $state.browserAtLogin -or $state.optionWrites -ne $changes) { throw 'Incorrect device code selection.' }
+& $setup @standard -Mode Create -WhatIf
+if ($state.deviceAtLogin -or $state.browserAtLogin -or $state.optionWrites -ne $changes) { throw 'Non-default sign-in leaked into the next call.' }
 $state.wrongTenant = $true
 Assert-SetupFails { & $setup @arguments -Mode Create } 'Unexpected administrator context'
 $state.wrongTenant = $false
@@ -154,4 +218,4 @@ foreach ($item in $state.allLists.Values) {
     if ($item.permissions.Count -ne 1 -or $item.permissions[0].id -ne 'other') { throw 'Unrelated grant changed.' }
 }
 if (($state.scopes | Sort-Object -Unique) -join ',' -ne 'Sites.FullControl.All,Sites.Manage.All,Sites.Read.All') { throw 'Unexpected setup scope.' }
-Write-Host 'Offline SharePoint setup, preflight, verification, idempotency and revoke tests passed.'
+Write-Host 'Offline sign-in, privacy, preference restoration, SharePoint setup, verification and revoke tests passed.'
