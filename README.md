@@ -1,12 +1,16 @@
 # De Oever Handtekeningen
 
-A centrally deployed Outlook add-in for Vzw De Oever. It generates an employee's signature from their own Microsoft 365 work profile. The organisation manages one template, one set of rules and one add-in ID.
+A centrally deployed Outlook add-in for Vzw De Oever. It creates personal signatures from the employee's own Microsoft 365 work profile and shared signatures from the mailbox shown by Outlook. The organisation manages one template, one set of rules and one add-in ID.
 
 [Employee help and example](https://b1ts-admin.github.io/Outlook-Signature-De-Oever/) · [Administrator setup](docs/DEPLOYMENT.md) · [Configuration and behaviour](docs/DESIGN.md) · [Pilot checklist](docs/TESTING.md)
 
-## Rollout status
+## Upgrade an existing deployment
 
-The initial location is the existing [GitHub Pages project](https://b1ts-admin.github.io/Outlook-Signature-De-Oever/). New Outlook for Windows and Outlook on the web are the pilot targets. The add-in uses an add-in-only XML manifest. The same source can build a root site later.
+**Version 1.1.0.0 adds shared mailboxes and calendar commands.** [Download the XML](https://b1ts-admin.github.io/Outlook-Signature-De-Oever/manifest.xml) and [update the existing add-in in Microsoft 365](docs/DEPLOYMENT.md#update-an-existing-installation). Keep the assignment on employees' primary mailboxes. The Entra registration, add-in ID and delegated Graph `User.Read` grant stay the same.
+
+## First installation
+
+The [GitHub Pages project](https://b1ts-admin.github.io/Outlook-Signature-De-Oever/) targets Outlook on the web and new Outlook for Windows. The add-in uses an add-in-only XML manifest. The same source can build a root site later.
 
 **Set the public tenant and client IDs before deploying to Microsoft 365.** With both IDs absent, Pages publishes an example with fictional data, a setup message in the task pane and inactive events. There is no sign-in, profile request, signature insertion or send restriction in this state. Supplying only one ID fails the build.
 
@@ -18,11 +22,12 @@ No client secret, authentication certificate, mailbox-wide Graph permission, bac
 
 ## What employees see
 
-- New messages, replies and forwards get a signature through Outlook's `setSignatureAsync`. The message body is never replaced.
+- New personal messages, replies and forwards get a signature through Outlook's `setSignatureAsync`. The message body is never replaced.
 - An all-internal audience gets the short signature. No recipients, uncertain addresses, lists or an external recipient in To, Cc or Bcc select the full signature, including the banner and corporate disclaimer.
 - The **Handtekeningen** command gives an nl-BE preview, profile warnings, sign-in when required, refresh and manual insertion. Both HTML and plain text are supported.
-- Smart Alerts checks the signature when sending. The default `PromptUser` mode lets the employee correct a problem or continue.
-- Shared and other From mailboxes are skipped. There is no delegate lookup. If the sender changes after insertion, check for a leftover personal signature.
+- Smart Alerts checks personal email at send time. The default `PromptUser` mode lets the employee correct a problem or continue.
+- For a shared sender, open **Apps → Handtekeningen** and choose **Gedeeld postvak** or **Mijn handtekening**. This works from a shared From address, an **Open another mailbox** tab on the web or a shared account in new Outlook. The shared option shows the mailbox name and address. The employee chooses when to insert, and the sender stays unchanged.
+- Organisers can insert from the same pane in the full calendar editor, including appointments with no attendees and editable shared calendars. Calendar insertion is manual. The add-in never saves or sends an appointment.
 
 ## Local development
 

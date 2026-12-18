@@ -1,8 +1,8 @@
-<ExtensionPoint xsi:type="MessageComposeCommandSurface">
+<ExtensionPoint xsi:type="{{SURFACE}}">
   <OfficeTab id="TabDefault">
-    <Group id="DeOever.Signatures">
+    <Group id="{{GROUP_ID}}">
       <Label resid="Group.Label"/>
-      <Control xsi:type="Button" id="DeOever.OpenPane">
+      <Control xsi:type="Button" id="{{COMMAND_ID}}">
         <Label resid="Pane.Label"/>
         <Supertip>
           <Title resid="Pane.Label"/>

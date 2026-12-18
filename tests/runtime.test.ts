@@ -108,7 +108,7 @@ describe('self-contained production event artifact and actual MSAL library with 
     expect(h.settings.markup).toContain('Deze e-mail');
     expect(await h.run('onMessageSend')).toEqual({ allowEvent: true });
   });
-  it('skips shared senders without Graph, signature edits or body reads', async () => {
+  it('skips unrelated external senders without Graph, signature edits or body reads', async () => {
     const h = host();
     h.settings.from = 'shared@example.test';
     for (const action of ['onNewMessage', 'onFromChanged', 'onRecipientsChanged']) await h.run(action);
@@ -118,6 +118,26 @@ describe('self-contained production event artifact and actual MSAL library with 
     expect(h.notifications).toEqual([]);
     expect(h.calls).toEqual([]);
   });
+  it.each([false, true])(
+    'offers the pane and preserves a shared draft without background Graph (separate tab %s)',
+    async (separate) => {
+      const h = host();
+      h.openShared(separate);
+      await h.run('onNewMessage');
+      expect(h.notifications[0]).toContain('gedeelde postvak');
+      h.settings.markup = 'Bewust gekozen handtekening';
+      h.memory.set('DeOever.Applied', 'shared/1/internal/html');
+      h.settings.bcc.push('external@example.test');
+      await h.run('onRecipientsChanged');
+      expect(h.notifications.at(-1)).toContain('Controleer je handtekening');
+      expect(await h.run('onMessageSend')).toEqual({ allowEvent: true });
+      expect(h.settings.markup).toBe('Bewust gekozen handtekening');
+      expect(h.settings.writes).toBe(0);
+      expect(h.settings.reads).toBe(0);
+      expect(h.calls).toEqual([]);
+      expect(h.completions()).toBe(3);
+    },
+  );
   it('warns on a switch away from a signed message but never clears the shared signature', async () => {
     const h = host();
     await h.run('onNewMessage');

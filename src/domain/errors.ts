@@ -1,6 +1,7 @@
 export type Problem =
   | 'setup'
   | 'unsupported'
+  | 'missingItem'
   | 'auth'
   | 'tenant'
   | 'identity'
@@ -15,6 +16,10 @@ export type Problem =
   | 'changed'
   | 'cancelled'
   | 'validation'
+  | 'calendarSelection'
+  | 'calendarDuplicate'
+  | 'sharedChoice'
+  | 'reviewShared'
   | 'staleShared';
 
 export class AddinError extends Error {
@@ -34,21 +39,33 @@ export function codeOf(error: unknown, fallback: Problem = 'outlook'): Problem {
 export const messages: Record<Problem, string> = {
   setup: 'De toepassing is nog niet ingesteld. Neem contact op met de ICT-helpdesk.',
   unsupported:
-    'Deze versie van Outlook ondersteunt de vereiste functies niet. Open je bericht in Outlook op het web.',
+    'Deze versie van Outlook ondersteunt de vereiste functies niet. Gebruik Outlook op het web of het nieuwe Outlook voor Windows.',
+  missingItem:
+    'Outlook geeft geen toegang tot dit item. Open de e-mail of afspraak in een volledig venster. Lukt het nog niet? Vraag de ICT-helpdesk om je toegang te controleren.',
   auth: 'Meld je aan met je werkaccount om je handtekening te gebruiken.',
   tenant: 'Dit account behoort niet tot de organisatie. Meld je aan met je werkaccount van De Oever.',
   identity: 'Je profiel komt niet overeen met je postvak. Controleer je account en meld je opnieuw aan.',
   shared:
     'Je verstuurt vanuit een ander of gedeeld postvak. Controleer zelf de handtekening voor je verzendt.',
-  sender: 'We kunnen de afzender niet bevestigen. Controleer het veld Van en probeer opnieuw.',
+  sender:
+    'We kunnen de afzender of organisator niet bevestigen. Controleer het gekozen postvak en probeer opnieuw.',
   graph: 'Je profiel kon niet worden opgehaald. Controleer je verbinding en probeer opnieuw.',
   busy: 'De profielservice is tijdelijk overbelast. Probeer het over enkele ogenblikken opnieuw.',
   missingName: 'Je naam ontbreekt in je werkprofiel. Neem contact op met de ICT-helpdesk.',
   size: 'Je handtekening is te lang voor Outlook. Neem contact op met de ICT-helpdesk.',
   outlook:
-    'Outlook kon de handtekening niet verwerken. Probeer opnieuw of open je bericht in Outlook op het web.',
+    'Outlook kon de handtekening niet verwerken. Probeer opnieuw of open je e-mail of afspraak in Outlook op het web.',
   timeout: 'De controle duurde te lang. Controleer je verbinding en probeer opnieuw.',
-  changed: 'De afzender of de ontvangers zijn gewijzigd. Vernieuw het voorbeeld en probeer opnieuw.',
+  changed:
+    'Het postvak of de gegevens van het item zijn gewijzigd. Vernieuw het voorbeeld en probeer opnieuw.',
+  calendarSelection:
+    'Klik in de beschrijving waar je de handtekening wilt invoegen. Laat geen tekst of afbeelding geselecteerd.',
+  calendarDuplicate:
+    'Er staat al een handtekening in de beschrijving. Verwijder die eerst als je ze wilt vervangen.',
+  sharedChoice:
+    'Kies in Handtekeningen de handtekening van het gedeelde postvak of je eigen handtekening.',
+  reviewShared:
+    'Controleer je handtekening voor dit postvak. Open Handtekeningen en kies zo nodig een andere versie.',
   cancelled: 'Je bent niet aangemeld. Kies Aanmelden om het opnieuw te proberen.',
   validation:
     'De juiste handtekening ontbreekt of is gewijzigd. Open Handtekeningen en voeg de voorgestelde versie in.',

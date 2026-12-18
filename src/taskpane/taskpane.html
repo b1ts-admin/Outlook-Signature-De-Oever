@@ -40,12 +40,37 @@
         <button class="retry" id="retry" hidden>Opnieuw proberen</button>
       </div>
       <section id="editor" aria-label="Handtekening kiezen" hidden>
+        <section id="signers" hidden aria-labelledby="signer-heading">
+          <h2 id="signer-heading">Welke handtekening wil je gebruiken?</h2>
+          <div class="signer-options" role="group" aria-labelledby="signer-heading">
+            <button type="button" data-signer="shared" aria-pressed="true">
+              <span class="radio" aria-hidden="true"></span>
+              <span
+                ><strong>Gedeeld postvak</strong><span id="shared-name" class="signer-name"></span
+              ></span>
+            </button>
+            <button type="button" data-signer="personal" aria-pressed="false">
+              <span class="radio" aria-hidden="true"></span>
+              <span
+                ><strong>Mijn handtekening</strong><span id="personal-name" class="signer-name"></span
+              ></span>
+            </button>
+          </div>
+          <p id="personal-warning" hidden>
+            Je naam en persoonlijke werkgegevens komen in de handtekening. Het gekozen postvak blijft de
+            afzender.
+          </p>
+        </section>
         <div class="options" role="group" aria-label="Versie van de handtekening">
           <button type="button" data-choice="auto" aria-pressed="true">Automatisch</button>
           <button type="button" data-choice="internal" aria-pressed="false">Intern</button>
           <button type="button" data-choice="external" aria-pressed="false">Extern</button>
         </div>
         <p id="advice"></p>
+        <p id="calendar-tip" hidden>
+          Klik in de beschrijving waar je de handtekening wilt invoegen. Zonder invoegpunt komt ze
+          bovenaan.
+        </p>
         <div id="issues" hidden>
           <h2>Controleer je gegevens</h2>
           <ul id="warnings"></ul>

@@ -5,7 +5,7 @@ import {
 } from '@azure/msal-browser';
 import { config, type Configuration } from '../config.ts';
 import { AddinError } from '../domain/errors.ts';
-import { verifyMailbox } from '../domain/identity.ts';
+import { verifyMailbox, type ProfileTarget } from '../domain/identity.ts';
 import type { GraphProfile } from '../domain/profile.ts';
 import { authority, fetchProfile, scopes, verifyGrant, type Grant } from './graph.ts';
 
@@ -90,8 +90,12 @@ export function profileReader(settings: Configuration, getGrant: Acquire) {
   let cache: Cached | undefined;
   let challenge: { mailbox: string; claims: string; until: number } | undefined;
 
-  return async function read(mailbox: string, options: ProfileRequest = {}): Promise<GraphProfile> {
+  return async function read(
+    target: ProfileTarget,
+    options: ProfileRequest = {},
+  ): Promise<GraphProfile> {
     if (!settings.configured) throw new AddinError('setup');
+    const mailbox = typeof target === 'string' ? target : 'shared:' + target.sharedMailbox;
     if (cache && (cache.mailbox !== mailbox || cache.expires <= Date.now() || options.refresh))
       cache = undefined;
     if (challenge && (challenge.mailbox !== mailbox || challenge.until <= Date.now()))
@@ -116,7 +120,7 @@ export function profileReader(settings: Configuration, getGrant: Acquire) {
         cache.profile.id.toLowerCase() === oid &&
         (!grant.expiresOn || grant.expiresOn.getTime() > Date.now() + 5000)
       ) {
-        verifyMailbox(cache.profile, mailbox);
+        verifyMailbox(cache.profile, target);
         return cache.profile;
       }
 
@@ -127,7 +131,7 @@ export function profileReader(settings: Configuration, getGrant: Acquire) {
         if (claims) challenge = { mailbox, claims, until: Date.now() + 300_000 };
         return undefined;
       }
-      verifyMailbox(result.profile, mailbox);
+      verifyMailbox(result.profile, target);
       challenge = undefined;
       if (settings.PROFILE_CACHE_DURATION) {
         cache = {

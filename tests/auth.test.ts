@@ -112,6 +112,25 @@ describe('single-tenant Graph', () => {
     await read(mailbox);
     expect(graph).toHaveBeenCalledTimes(2);
   });
+  it('isolates promoted mailbox profiles from each other, primary accounts and other delegates', async () => {
+    const graph = mockGraph();
+    let active = grant();
+    const read = profileReader(config, async () => active);
+    const first = { sharedMailbox: 'team@deoever.be' };
+    await read(mailbox);
+    await read(first);
+    await read(first);
+    expect(graph).toHaveBeenCalledTimes(2);
+    await read({ sharedMailbox: 'service@deoever.be' });
+    expect(graph).toHaveBeenCalledTimes(3);
+    active = grant({
+      account: { ...active.account, localAccountId: 'another' } as Grant['account'],
+      idTokenClaims: { tid: tenantId, oid: 'another' },
+    });
+    await expect(read({ sharedMailbox: 'service@deoever.be' })).rejects.toThrow('identity');
+    expect(graph).toHaveBeenCalledTimes(4);
+    expect(graph.mock.calls.every(([url]) => url === meUrl)).toBe(true);
+  });
   it('never sends an expired grant, forces one renewal', async () => {
     const graph = mockGraph();
     const obtain = vi.fn(async () => grant()).mockResolvedValueOnce(grant({ expiresOn: new Date(0) }));

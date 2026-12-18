@@ -9,7 +9,7 @@
   <ProviderName>Vzw De Oever</ProviderName>
   <DefaultLocale>nl-BE</DefaultLocale>
   <DisplayName DefaultValue="De Oever Handtekeningen"/>
-  <Description DefaultValue="Voeg je handtekening van De Oever toe aan je e-mail en controleer ze voor je verzendt."/>
+  <Description DefaultValue="Voeg een handtekening van De Oever toe aan je e-mail, afspraak of uitnodiging."/>
   <IconUrl DefaultValue="{{BASE}}assets/icon-64.png"/>
   <HighResolutionIconUrl DefaultValue="{{BASE}}assets/icon-128.png"/>
   <SupportUrl DefaultValue="{{BASE}}"/>
@@ -24,7 +24,10 @@
     </Form>
   </FormSettings>
   <Permissions>ReadWriteItem</Permissions>
-  <Rule xsi:type="ItemIs" ItemType="Message" FormType="Edit"/>
+  <Rule xsi:type="RuleCollection" Mode="Or">
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Edit"/>
+    <Rule xsi:type="ItemIs" ItemType="Appointment" FormType="Edit"/>
+  </Rule>
   <DisableEntityHighlighting>true</DisableEntityHighlighting>
 
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
@@ -44,6 +47,7 @@
         <Host xsi:type="MailHost">
           {{RUNTIME}}
           <DesktopFormFactor>
+            <SupportsSharedFolders>true</SupportsSharedFolders>
             <FunctionFile resid="Commands.Url"/>
             {{COMMAND}}
             {{LAUNCH_EVENTS}}

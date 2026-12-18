@@ -18,10 +18,22 @@ describe('public settings and manifest rendering', () => {
     const xml = manifest(prod);
     expect(manifest(dev).replaceAll(localUrl, prod.PUBLIC_BASE_URL)).toBe(xml);
     expect(xml).toContain(`<Id>${defaults.ADDIN_ID}</Id>`);
+    expect(xml).toContain(`<Version>${defaults.MANIFEST_VERSION}</Version>`);
     expect(xml).toContain('<DefaultLocale>nl-BE</DefaultLocale>');
     expect(xml).toContain('<Permissions>ReadWriteItem</Permissions>');
     expect(xml).toContain('xsi:type="VersionOverridesV1_1"');
+    expect(xml.match(/<SupportsSharedFolders>/g)).toHaveLength(1);
+    expect(xml.split('xsi:type="VersionOverridesV1_1"')[1]).toMatch(
+      /<DesktopFormFactor>\s*<SupportsSharedFolders>true<\/SupportsSharedFolders>\s*<FunctionFile/,
+    );
     expect(xml).toContain('<Override type="javascript" resid="Events.Js"/>');
+    expect(xml).toContain('ItemType="Appointment" FormType="Edit"');
+    expect(xml.match(/xsi:type="AppointmentOrganizerCommandSurface"/g)).toHaveLength(2);
+    expect(xml.match(/id="DeOever.CalendarPane"/g)).toHaveLength(2);
+    expect(xml.match(/xsi:type="MessageComposeCommandSurface"/g)).toHaveLength(2);
+    expect(xml).not.toMatch(
+      /AppointmentAttendeeCommandSurface|OnAppointment|OnNewAppointment|AppendOnSend/,
+    );
     expect(xml).toContain('Type="OnMessageSend" FunctionName="onMessageSend" SendMode="PromptUser"');
     expect(xml).not.toMatch(
       /localhost|ReadWriteMailbox|WebApplicationInfo|NestedAppAuth|ItemSend|Contoso/,

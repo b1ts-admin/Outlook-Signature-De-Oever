@@ -9,6 +9,16 @@ function template(name: string) {
   return readFileSync('manifest/' + name + '.xml', 'utf8').trim();
 }
 
+function command(
+  surface: 'MessageComposeCommandSurface' | 'AppointmentOrganizerCommandSurface',
+): string {
+  const calendar = surface === 'AppointmentOrganizerCommandSurface';
+  return template('command')
+    .replace('{{SURFACE}}', surface)
+    .replace('{{GROUP_ID}}', calendar ? 'DeOever.CalendarSignatures' : 'DeOever.Signatures')
+    .replace('{{COMMAND_ID}}', calendar ? 'DeOever.CalendarPane' : 'DeOever.OpenPane');
+}
+
 function fragment(xml: string, key: string, content: string): string {
   return xml.replace(new RegExp('^( *){{' + key + '}}$', 'gm'), (_match, indent: string) =>
     content
@@ -40,7 +50,10 @@ export function manifest(settings: Configuration): string {
     : '';
   let xml = template('manifest.template');
   for (const [key, value] of Object.entries({
-    COMMAND: template('command'),
+    COMMAND: [
+      command('MessageComposeCommandSurface'),
+      command('AppointmentOrganizerCommandSurface'),
+    ].join('\n'),
     RESOURCES: template('resources'),
     RUNTIME: events.length ? runtime : '',
     LAUNCH_EVENTS: points,

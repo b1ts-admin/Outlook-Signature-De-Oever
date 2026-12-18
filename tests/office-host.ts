@@ -28,6 +28,15 @@ export function officeHost() {
   const notifications: string[] = [];
   const settings = {
     from: address,
+    displayName: 'Sam Voorbeeld',
+    sharedOwner: '',
+    sharedTarget: '',
+    required: [] as string[],
+    optional: [] as string[],
+    cursor: -1,
+    selection: '',
+    calendarWrites: 0,
+    appointmentError: false,
     to: ['recipient@deoever.be'],
     cc: [] as string[],
     bcc: [] as string[],
@@ -45,7 +54,7 @@ export function officeHost() {
   type Callback = (result: { status: string; value: unknown }) => void;
   const success = (callback: Callback, value: unknown = undefined) =>
     callback({ status: 'succeeded', value });
-  const field = (property: 'to' | 'cc' | 'bcc') => ({
+  const field = (property: 'to' | 'cc' | 'bcc' | 'required' | 'optional') => ({
     getAsync: (callback: Callback) =>
       success(
         callback,
@@ -57,8 +66,27 @@ export function officeHost() {
     itemType: 'message',
     from: {
       getAsync: (callback: Callback) => {
-        if (!settings.stall) success(callback, { emailAddress: settings.from });
+        if (item.itemType !== 'message') throw new Error('Wrong sender API');
+        if (!settings.stall)
+          success(callback, { emailAddress: settings.from, displayName: settings.displayName });
       },
+    },
+    organizer: {
+      getAsync: (callback: Callback) => {
+        if (item.itemType !== 'appointment') throw new Error('Wrong organizer API');
+        success(callback, { emailAddress: settings.from, displayName: settings.displayName });
+      },
+    },
+    requiredAttendees: field('required'),
+    optionalAttendees: field('optional'),
+    getSharedPropertiesAsync: (callback: Callback) => {
+      if (settings.sharedOwner || settings.sharedTarget)
+        success(callback, { owner: settings.sharedOwner, targetMailbox: settings.sharedTarget });
+      else callback({ status: 'failed', value: null });
+    },
+    getSelectedDataAsync: (_type: string, _options: unknown, callback: Callback) => {
+      if (settings.cursor < 0) return callback({ status: 'failed', value: null });
+      success(callback, { sourceProperty: 'body', data: settings.selection });
     },
     to: field('to'),
     cc: field('cc'),
@@ -68,16 +96,52 @@ export function officeHost() {
     },
     body: {
       getTypeAsync: (callback: Callback) => success(callback, settings.type),
-      getAsync: (type: string, _options: unknown, callback: Callback) => {
+      getAsync: (type: string, options: unknown, callback?: Callback) => {
         if (type !== settings.type) throw new Error('Bad body format');
         settings.reads++;
+        if (item.itemType === 'appointment' && typeof options === 'function') {
+          success(options as Callback, settings.body);
+          return;
+        }
+        if (!callback) throw new Error('Missing callback');
         success(callback, settings.body + settings.markup);
       },
       setSignatureAsync: (signature: string, options: { coercionType: string }, callback: Callback) => {
+        if (item.itemType !== 'message')
+          throw new Error('Cannot set a message signature on a calendar item');
         if (settings.failWrite || options.coercionType !== settings.type)
           return callback({ status: 'failed', value: null });
         settings.writes++;
         settings.markup = signature;
+        success(callback);
+      },
+      setSelectedDataAsync: (
+        signature: string,
+        options: { coercionType: string },
+        callback: Callback,
+      ) => {
+        if (
+          item.itemType !== 'appointment' ||
+          settings.cursor < 0 ||
+          settings.selection ||
+          options.coercionType !== settings.type ||
+          settings.appointmentError
+        )
+          return callback({ status: 'failed', value: null });
+        settings.body =
+          settings.body.slice(0, settings.cursor) + signature + settings.body.slice(settings.cursor);
+        settings.calendarWrites++;
+        success(callback);
+      },
+      prependAsync: (signature: string, options: { coercionType: string }, callback: Callback) => {
+        if (
+          item.itemType !== 'appointment' ||
+          options.coercionType !== settings.type ||
+          settings.appointmentError
+        )
+          return callback({ status: 'failed', value: null });
+        settings.body = signature + settings.body;
+        settings.calendarWrites++;
         success(callback);
       },
     },
@@ -114,7 +178,7 @@ export function officeHost() {
     EventType: { RecipientsChanged: 'changed' },
     AsyncResultStatus: { Succeeded: 'succeeded', Failed: 'failed' },
     MailboxEnums: {
-      ItemType: { Message: 'message' },
+      ItemType: { Message: 'message', Appointment: 'appointment' },
       BodyMode: { HostConfig: 1 },
       ItemNotificationMessageType: { InsightMessage: 'insightMessage' },
       ActionType: { ShowTaskPane: 'showTaskPane' },
@@ -183,6 +247,17 @@ export function officeHost() {
     notifications,
     memory,
     handlers,
+    openShared: (separateTab: boolean) => {
+      settings.from = 'team@deoever.be';
+      settings.displayName = 'Testteam';
+      if (separateTab) {
+        settings.sharedOwner = settings.from;
+        office.context.mailbox.userProfile.emailAddress = settings.from;
+      }
+    },
+    openCalendar: () => {
+      item.itemType = 'appointment';
+    },
     changed: () => changed(),
   };
 }

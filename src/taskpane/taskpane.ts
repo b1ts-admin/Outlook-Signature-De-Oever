@@ -2,18 +2,20 @@ import { getProfile, naaSupported } from '../auth/naa.ts';
 import { dialogSupported, signInDialog, silentSpa } from '../auth/fallback.ts';
 import { config } from '../config.ts';
 import { AddinError, codeOf, messages, type Problem } from '../domain/errors.ts';
-import type { Variant } from '../domain/identity.ts';
+import { sameSender, type ProfileTarget, type Variant } from '../domain/identity.ts';
 import { warnings } from '../domain/profile.ts';
 import { signature } from '../domain/signature.ts';
 import { within } from '../domain/time.ts';
-import { apply, prepare, type Prepared } from '../outlook/compose.ts';
-import { message, recipients, sender } from '../outlook/item.ts';
+import { apply, prepare, selectedProfile, type Prepared, type Signer } from '../outlook/compose.ts';
+import { composeItem, currentSender, isAppointment, recipients } from '../outlook/item.ts';
 
 const element = (id: string) => document.getElementById(id)!;
 const choices = document.querySelectorAll<HTMLButtonElement>('[data-choice]');
+const signers = document.querySelectorAll<HTMLButtonElement>('[data-signer]');
 const buttons = document.querySelectorAll<HTMLButtonElement>('button');
 
 let selected: Variant | 'auto' = 'auto';
+let signer: Signer = 'personal';
 let prepared: Prepared | undefined;
 let fallback = false;
 let busy = false;
@@ -35,6 +37,8 @@ function lock(value: boolean): void {
 function reset(): void {
   prepared = undefined;
   element('preview').replaceChildren();
+  element('shared-name').textContent = '';
+  element('personal-name').textContent = '';
   for (const id of ['editor', 'refresh', 'connect', 'retry']) element(id).hidden = true;
 }
 
@@ -47,13 +51,29 @@ function issue(code: Problem): void {
 
 function display(): void {
   if (!prepared) return;
-  const { profile, suggested, format } = prepared;
+  const { suggested, format, item, shared, personal, sender } = prepared;
+  const calendar = isAppointment(item);
+  const profile = selectedProfile(prepared, signer);
+  element('signers').hidden = !shared;
+  element('calendar-tip').hidden = !calendar;
+  element('personal-warning').hidden = !shared || signer !== 'personal';
+  if (shared) {
+    element('shared-name').textContent = sender.address;
+    element('personal-name').textContent = personal?.name ?? '';
+    for (const button of signers) {
+      button.hidden = button.dataset.signer === 'personal' && !personal;
+      button.setAttribute('aria-pressed', String(button.dataset.signer === signer));
+    }
+  }
   const variant = selected === 'auto' ? suggested : selected;
   const output = signature(profile, variant, config);
   for (const button of choices)
     button.setAttribute('aria-pressed', String(selected === button.dataset.choice));
-  element('advice').textContent =
-    selected !== 'auto'
+  element('advice').textContent = calendar
+    ? 'De voorgestelde versie is ‘' +
+      labels[suggested] +
+      '’. We houden rekening met alle verplichte en optionele deelnemers.'
+    : selected !== 'auto'
       ? `Je kiest zelf een versie. Outlook stelt ‘${labels[suggested]}’ voor op basis van de ontvangers.`
       : suggested === 'internal'
         ? 'Je mailt alleen naar collega’s. De korte versie volstaat.'
@@ -66,7 +86,12 @@ function display(): void {
     row.textContent = warnings[type];
     list.append(row);
   }
-  element('issues').hidden = !profile.warnings.length;
+  if (!personal) {
+    const row = document.createElement('li');
+    row.textContent = messages.missingName;
+    list.append(row);
+  }
+  element('issues').hidden = !list.childElementCount;
   const preview = element('preview');
   preview.classList.toggle('plain', format === 'text');
   if (format === 'text') preview.textContent = output.text;
@@ -86,12 +111,13 @@ function display(): void {
 async function load(interact = false, refresh = false): Promise<void> {
   if (busy) return;
   lock(true);
+  const previous = prepared;
   reset();
   const ticket = ++revision;
   state(interact ? 'Meld je aan met je werkaccount…' : 'We halen je werkprofiel op…', 'loading');
   try {
-    const item = message();
-    const read = async (mailbox: string) => {
+    const item = composeItem();
+    const read = async (mailbox: ProfileTarget) => {
       if (!fallback && naaSupported()) {
         try {
           return await getProfile(mailbox, { interact, refresh });
@@ -103,11 +129,21 @@ async function load(interact = false, refresh = false): Promise<void> {
       fallback = true;
       return interact ? signInDialog(mailbox) : silentSpa(mailbox);
     };
-    const next = await within(prepare(item, read), interact ? 195_000 : 22_000);
+    const next = await within(prepare(item, read, 'pane'), interact ? 195_000 : 22_000);
     if (ticket !== revision) return;
+    const same = previous && sameContext(previous, next);
+    if (!same || !next[signer]) {
+      signer = next.shared ? 'shared' : 'personal';
+      selected = 'auto';
+    }
     prepared = next;
     display();
-    if (fallback)
+    if (previous && !same)
+      state(
+        'Het postvak of de organisator is gewijzigd. Controleer je keuze voor je de handtekening invoegt.',
+        'info',
+      );
+    else if (fallback)
       state(
         'Je profiel is geladen. Voeg je handtekening in dit venster in. Automatisch aanmelden is hier niet beschikbaar.',
         'info',
@@ -121,38 +157,57 @@ async function load(interact = false, refresh = false): Promise<void> {
   }
 }
 
+function sameContext(a: Prepared, b: Prepared): boolean {
+  return a.item === b.item && a.employeeId === b.employeeId && sameSender(a.sender, b.sender);
+}
+
 async function insertSelected(): Promise<void> {
   if (!prepared || busy) return;
   if (Date.now() - prepared.loaded >= config.PROFILE_CACHE_DURATION * 1000 && !fallback) {
+    const previous = prepared;
+    const requested = signer;
     await load(false, true);
-    if (!prepared || busy) return;
+    if (!prepared || busy || !sameContext(previous, prepared) || requested !== signer) return;
   }
   const ticket = ++revision;
   lock(true);
   state('We voegen je handtekening in…', 'loading');
   try {
     const applied = await within(
-      apply(prepared, selected, () => ticket === revision && busy),
+      apply(prepared, selected, () => ticket === revision && busy, signer),
       15_000,
     );
-    if (selected === 'auto') prepared.suggested = applied;
     display();
     state(`Je handtekening is ingevoegd (${labels[applied].toLowerCase()}).`, 'success');
   } catch (error) {
-    issue(codeOf(error));
+    const code = codeOf(error);
+    if (code === 'calendarSelection' || code === 'calendarDuplicate') state(messages[code], 'error');
+    else if (code === 'changed') {
+      lock(false);
+      await load();
+      if (prepared)
+        state(
+          'Het item is gewijzigd. Controleer het voorbeeld en klik opnieuw op Handtekening invoegen.',
+          'info',
+        );
+    } else issue(code);
   } finally {
     lock(false);
   }
 }
 
-async function updateRecipients(): Promise<void> {
+async function updateContext(attendeesChanged = false): Promise<void> {
   if (!prepared || busy) return;
   const current = prepared;
   const ticket = ++revision;
   try {
-    const [mailbox, variant] = await Promise.all([sender(current.item), recipients(current.item)]);
+    const [sender, variant] = await Promise.all([currentSender(current.item), recipients(current.item)]);
     if (ticket !== revision) return;
-    if (mailbox !== current.mailbox) throw new AddinError('changed');
+    if (composeItem() !== current.item || !sameSender(sender, current.sender)) {
+      await load();
+      return;
+    }
+    if (!attendeesChanged && current.suggested === variant) return;
     current.suggested = variant;
     selected = 'auto';
     display();
@@ -171,20 +226,42 @@ async function start(): Promise<void> {
   const ready = await within(Office.onReady(), 12_000);
   if (!ready || ready.host !== Office.HostType.Outlook) {
     reset();
-    state('Open Handtekeningen in Outlook terwijl je een e-mail schrijft.', 'info');
+    state(
+      'Open Handtekeningen in Outlook terwijl je een e-mail, afspraak of uitnodiging opstelt.',
+      'info',
+    );
     return;
   }
   if (!naaSupported() && !dialogSupported()) throw new AddinError('unsupported');
-  const item = message();
+  const item = composeItem();
   if (Office.EventType.RecipientsChanged && typeof item.addHandlerAsync === 'function') {
     try {
       item.addHandlerAsync(Office.EventType.RecipientsChanged, () => {
-        void updateRecipients();
+        void updateContext(true);
       });
     } catch {
       /* Rechecked during insertion on hosts without this pane event. */
     }
   }
+  // Outlook on the web has no task-pane FromChanged event. Recheck on return
+  // to the pane as well as immediately before every actual insertion.
+  window.addEventListener('focus', () => {
+    void updateContext();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void updateContext();
+  });
+  for (const button of signers)
+    button.addEventListener('click', () => {
+      if (!prepared?.shared || busy) return;
+      signer = button.dataset.signer === 'shared' ? 'shared' : 'personal';
+      try {
+        display();
+        state('', 'info');
+      } catch (error) {
+        issue(codeOf(error));
+      }
+    });
   for (const button of choices)
     button.addEventListener('click', () => {
       selected = button.dataset.choice as typeof selected;

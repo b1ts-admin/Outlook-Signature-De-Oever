@@ -6,6 +6,7 @@ import { signature } from '../domain/signature.ts';
 import { validSignature } from '../domain/validation.ts';
 import { apply, prepare } from '../outlook/compose.ts';
 import {
+  currentSender,
   format,
   message,
   notify,
@@ -71,6 +72,25 @@ async function autoApply(
   await apply(prepared, 'auto', active);
 }
 
+async function sharedNotice(
+  item: Office.MessageCompose,
+  trigger: Trigger,
+  active: () => boolean,
+): Promise<void> {
+  // An employee chooses the signer explicitly for each shared draft. No profile
+  // request, body read or automatic replacement may follow a shared From change.
+  const [context, last] = await Promise.all([currentSender(item), previousStamp(item)]);
+  if (!active() || context.kind === 'personal') return;
+  if (trigger === 'from' && last) {
+    await notify(item, last.startsWith('shared/') ? 'reviewShared' : 'staleShared');
+  } else if (context.kind === 'shared' && (trigger === 'new' || trigger === 'from')) {
+    await notify(item, 'sharedChoice');
+  } else if (trigger === 'recipients' && last?.startsWith('shared/')) {
+    const [audience, type] = await Promise.all([recipients(item), format(item)]);
+    if (active() && last !== 'shared/' + stamp(audience, type)) await notify(item, 'reviewShared');
+  }
+}
+
 let generation = 0;
 
 /** Synchronous registration, one completion per activation even on failed host callbacks. */
@@ -100,9 +120,7 @@ export function handle(event: Office.MailboxEvent, trigger: Trigger): void {
     } catch (error) {
       const code = codeOf(error);
       if (code === 'shared') {
-        // Only warn on a switch away from a message we previously signed. Do not edit the shared signature.
-        if (trigger === 'from' && (await previousStamp(item)) && active())
-          await notify(item, 'staleShared');
+        await sharedNotice(item, trigger, active);
       } else if (active() && code !== 'changed')
         await notify(item, code === 'unsupported' ? 'auth' : code);
     }

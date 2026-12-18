@@ -32,8 +32,61 @@ export function ownSender(mailbox: string, from: string): string {
   return owner;
 }
 
-export function verifyMailbox(profile: GraphProfile, mailbox: string): void {
-  if (!smtp(mailbox) || ![smtp(profile.mail), smtp(profile.userPrincipalName)].includes(smtp(mailbox))) {
+// A promoted mailbox can expose the shared address as both Outlook userProfile and From.
+// Only a positive Office shared-owner result may select this second case.
+export type ProfileTarget = string | { readonly sharedMailbox: string };
+
+export interface Sender {
+  readonly mailbox: string;
+  readonly address: string;
+  readonly displayName: string;
+  readonly kind: 'personal' | 'shared' | 'other';
+}
+
+export function identifySender(
+  outlookAddress: string,
+  from: Recipient & { displayName?: string },
+  sharedOwner: string,
+  domains: readonly string[],
+): Sender {
+  const mailbox = smtp(outlookAddress);
+  const address = smtp(from?.emailAddress);
+  if (!mailbox || !address) throw new AddinError('sender');
+  // In the same window a shared From can be the only indication. In a separate
+  // window Outlook can instead expose the shared mailbox as userProfile.
+  const confirmed = smtp(sharedOwner) === address;
+  const internal = audience([{ emailAddress: address }], domains) === 'internal';
+  const kind = confirmed ? 'shared' : address === mailbox ? 'personal' : internal ? 'shared' : 'other';
+  return { mailbox, address, displayName: clean(from?.displayName), kind };
+}
+
+export function profileTarget(sender: Sender): ProfileTarget {
+  if (sender.kind === 'other') throw new AddinError('shared');
+  if (sender.kind === 'shared' && sender.mailbox === sender.address) {
+    return { sharedMailbox: sender.address };
+  }
+  return sender.mailbox;
+}
+
+export function sameSender(a: Sender, b: Sender): boolean {
+  return (
+    a.mailbox === b.mailbox &&
+    a.address === b.address &&
+    a.kind === b.kind &&
+    (a.kind !== 'shared' || a.displayName === b.displayName)
+  );
+}
+
+export function verifyMailbox(profile: GraphProfile, mailbox: ProfileTarget): void {
+  const addresses = [smtp(profile.mail), smtp(profile.userPrincipalName)].filter(Boolean);
+  if (typeof mailbox !== 'string') {
+    const shared = smtp(mailbox.sharedMailbox);
+    // The tenant and the authenticated employee's object ID are verified against /me
+    // by the authentication layer. The shared mailbox itself must never be that employee.
+    if (!shared || !addresses.length || addresses.includes(shared)) throw new AddinError('identity');
+    return;
+  }
+  if (!smtp(mailbox) || !addresses.includes(smtp(mailbox))) {
     throw new AddinError('identity');
   }
 }

@@ -19,7 +19,7 @@ const oldMessage =
 const block = /^(br|div|p|tr|li|hr|h[1-6])$/;
 const hidden = /^(style|head|script|template|noscript)$/;
 
-function currentMessage(body: Body): CurrentMessage {
+function visibleBody(body: Body, omitMailHistory: boolean): CurrentMessage {
   const markers: { marker: string; offset: number }[] = [];
   let length = 0;
   function append(text: string) {
@@ -41,7 +41,10 @@ function currentMessage(body: Body): CurrentMessage {
             return;
           }
           const id = attrs.id ?? '';
-          if (name === 'blockquote' || boundaries.test(id) || boundaries.test(attrs.class ?? '')) {
+          if (
+            omitMailHistory &&
+            (name === 'blockquote' || boundaries.test(id) || boundaries.test(attrs.class ?? ''))
+          ) {
             history = true;
             return;
           }
@@ -73,7 +76,7 @@ function currentMessage(body: Body): CurrentMessage {
     append(body.value);
   }
   const whole = parts.join('');
-  const stop = whole.search(oldMessage);
+  const stop = omitMailHistory ? whole.search(oldMessage) : -1;
   return {
     text: stop < 0 ? whole : whole.slice(0, stop),
     markers: markers.filter((m) => stop < 0 || m.offset < stop).map((m) => m.marker),
@@ -85,9 +88,21 @@ function compact(value: string): string {
   return value.replace(/[\s\u00ad\u200b-\u200f\ufeff]+/g, '').toLowerCase();
 }
 
+// Calendar editors have no replace-signature API on the web or new Outlook.
+// Check the local description before inserting, allowing agenda text on either side.
+export function hasAppointmentSignature(body: Body, names: readonly string[]): boolean {
+  const { text, markers } = visibleBody(body, false);
+  const visible = compact(text);
+  return (
+    markers.length > 0 ||
+    names.some((name) => name && visible.includes(compact(brand.greeting + name))) ||
+    visible.includes(compact(brand.partner + brand.registration + brand.disclaimer))
+  );
+}
+
 /** A marker alone is never evidence that the employee details are still present. */
 export function validSignature(body: Body, expected: Signature): boolean {
-  const { text, markers } = currentMessage(body);
+  const { text, markers } = visibleBody(body, true);
   if (markers.length > 1 || (markers[0] && markers[0] !== expected.marker)) return false;
   const visible = compact(text);
   const identity = compact(expected.identity);

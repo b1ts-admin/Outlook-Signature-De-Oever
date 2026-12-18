@@ -1,6 +1,6 @@
 import { config } from '../config.ts';
 import { AddinError, codeOf } from '../domain/errors.ts';
-import { readProfile, verifyMailbox } from '../domain/identity.ts';
+import { readProfile, verifyMailbox, type ProfileTarget } from '../domain/identity.ts';
 import type { GraphProfile } from '../domain/profile.ts';
 import { spa } from './browser.ts';
 import { fetchProfile, scopes } from './graph.ts';
@@ -18,11 +18,15 @@ export function dialogSupported(): boolean {
 }
 
 /** Best effort only. Opening a dialog always requires a separate employee action. */
-export async function silentSpa(mailbox: string): Promise<GraphProfile> {
+export async function silentSpa(mailbox: ProfileTarget): Promise<GraphProfile> {
   if (!dialogSupported()) throw new AddinError('unsupported');
   try {
     const client = await spa(false);
-    const grant = await client.ssoSilent({ scopes, loginHint: mailbox });
+    // Do not request a sign-in as a shared mailbox. Entra signs in the employee.
+    const grant = await client.ssoSilent({
+      scopes,
+      ...(typeof mailbox === 'string' ? { loginHint: mailbox } : {}),
+    });
     const result = await fetchProfile(grant, config);
     if (!('profile' in result)) throw new AddinError('auth');
     verifyMailbox(result.profile, mailbox);
@@ -36,7 +40,7 @@ export function profileFromDialog(
   message: string,
   origin: string | undefined,
   nonce: string,
-  mailbox: string,
+  mailbox: ProfileTarget,
 ): GraphProfile {
   if (origin !== new URL(config.PUBLIC_BASE_URL).origin || message.length > 65_536)
     throw new AddinError('auth');
@@ -62,7 +66,7 @@ export function profileFromDialog(
   return profile;
 }
 
-export function signInDialog(mailbox: string): Promise<GraphProfile> {
+export function signInDialog(mailbox: ProfileTarget): Promise<GraphProfile> {
   if (!dialogSupported()) return Promise.reject(new AddinError('unsupported'));
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(24)), (n) =>
     n.toString(16).padStart(2, '0'),

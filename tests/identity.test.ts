@@ -67,6 +67,16 @@ describe('dialog response validation', () => {
   it('accepts a bound, verified profile', () => {
     expect(profileFromDialog(result, origin, nonce, profile.mail).mail).toBe(profile.mail);
   });
+  it('binds a promoted mailbox dialog to the employee, excluding a shared sign-in', () => {
+    const target = { sharedMailbox: 'team@deoever.be' };
+    expect(profileFromDialog(result, origin, nonce, target).mail).toBe(profile.mail);
+    expect(() => profileFromDialog(result, origin, 'stale', target)).toThrow('auth');
+    for (const address of [profile.mail, profile.userPrincipalName, '']) {
+      expect(() => profileFromDialog(result, origin, nonce, { sharedMailbox: address })).toThrow(
+        'identity',
+      );
+    }
+  });
   it('rejects missing/wrong origin, unexpected mailbox, tenant and stale nonce', () => {
     for (const actual of [undefined, 'https://example.github.io.invalid', 'http://example.github.io'])
       expect(() => profileFromDialog(result, actual, nonce, profile.mail)).toThrow('auth');

@@ -66,8 +66,26 @@ You can also use a browser to save the XML. Check that the download starts with 
 2. Sign in to the [Microsoft 365 admin center](https://admin.microsoft.com/). Under **Settings → Integrated apps**, choose **Upload custom apps** and **Office Add-in**. If your tenant presents the add-ins portal, use **Integrated apps → Add-ins → Deploy Add-in → Upload custom apps**.
 3. Upload the **production XML manifest** from the verified site or release. Check the provider, URLs and permission to read and write the current item. The separate Entra permission only reads the signed-in user's profile.
 4. Assign to **Specific users/groups** and select the pilot group. Complete deployment. Allow time for Microsoft 365 propagation, restart Outlook, and test new Outlook for Windows and Outlook on the web. Admin deployment is required for organisation-wide event activation. A development sideload is only a test.
-5. Confirm the preview, automatic insertion, switching recipients, replies, plain text, shared mailbox skip and Smart Alerts. Check existing Outlook signature defaults and disable conflicting legacy defaults if necessary. The add-in does not change stored or roaming signatures.
+5. Confirm the preview, automatic insertion, switching recipients, replies, plain text, shared signature choice, organiser commands and Smart Alerts. Check existing Outlook signature defaults and disable conflicting legacy defaults if necessary. The add-in does not change stored or roaming signatures.
 6. Expand to the employee group after approval. Retire the manual distribution workflow through your own change process once the pilot is accepted. This repository does not run or modify that workflow.
+
+### Update an existing installation
+
+Publishing JavaScript updates the existing task pane. Microsoft 365 also needs the updated XML to expose the command in separate shared-mailbox tabs and in calendar editors.
+
+1. Download [manifest.xml](https://b1ts-admin.github.io/Outlook-Signature-De-Oever/manifest.xml) after the site's verification job succeeds. For this release confirm version `1.1.0.0`, the existing ID `5c782c52-fffa-4739-9823-987cf2bcfc84`, `SupportsSharedFolders` set to `true` and an `AppointmentOrganizerCommandSurface`.
+2. In [Microsoft 365 admin center](https://admin.microsoft.com/), go to **Settings → Integrated apps**, select **De Oever Handtekeningen** and choose **Update**. In tenants using the add-ins portal, first open **Add-ins**. Upload the new XML to the existing custom add-in. Check the existing assignment and finish the update.
+3. Keep the add-in assigned to the **primary mailboxes of employees** who use it. Microsoft does not support installing a separate copy in a shared mailbox. Keep the current Entra application, redirects, delegated `User.Read` and Outlook `ReadWriteItem` permission. No calendar, shared-mailbox or directory Graph permissions are needed.
+4. Allow the update to propagate. Close and reopen the primary and shared Outlook web tabs or restart new Outlook for Windows. Test a new draft and a new calendar item after reopening.
+
+### Shared mailboxes and calendar access
+
+- Check the employee's Exchange permissions for the actual tasks. Opening the whole shared mailbox normally requires **Full Access**. Sending needs **Send As** or **Send on behalf**. Calendar editing requires appropriate editor or delegate access. The add-in grants none of these rights. Employees sign in with their own work account.
+- **Outlook on the web** is the primary target. Choose the account menu → **Open another mailbox** and select the shared mailbox. An existing direct shared link such as `https://outlook.cloud.microsoft/mail/shared@example.test` can open the same context. The add-in uses Office.js to identify the mailbox and never reads or parses the parent tab URL. Verify **Apps → Handtekeningen** in a new message in that tab and when changing From in the primary window.
+- **New Outlook for Windows** supports an auto-mapped mailbox in the folder pane and a shared mailbox added or promoted as a full account. Verify the From field and use the same pane. Exchange and Outlook still determine whether the employee can send.
+- **Calendar** uses the full event editor in organiser mode. Verify a personal appointment without attendees, a meeting invitation and an editable shared calendar. The command appears while creating or editing an event where Outlook exposes the organiser surface. It does not run in attendee read mode. No appointment send event is registered.
+
+See the [pilot matrix and troubleshooting guide](TESTING.md#pilot-acceptance) before rolling out to all employees.
 
 ## 5. Test locally over HTTPS
 
@@ -109,3 +127,4 @@ The current project copy is under `/Outlook-Signature-De-Oever/.well-known/`. A 
 - [App registration](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) and [Office NAA setup](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/enable-nested-app-authentication-in-your-add-in)
 - [Tenant-wide delegated consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [assigning users and groups](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/assign-user-or-group-access-portal)
 - [Centralised deployment and updates](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/manage-deployment-of-add-ins?view=o365-worldwide)
+- [Shared mailbox installation and client behaviour](https://learn.microsoft.com/en-us/office/dev/add-ins/outlook/delegate-access) and [shared folder manifest setting](https://learn.microsoft.com/en-us/javascript/api/manifest/supportssharedfolders)
