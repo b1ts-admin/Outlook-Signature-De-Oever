@@ -5,11 +5,11 @@
   xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides"
   xsi:type="MailApp">
   <Id>5c782c52-fffa-4739-9823-987cf2bcfc84</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>Vzw De Oever</ProviderName>
   <DefaultLocale>nl-BE</DefaultLocale>
   <DisplayName DefaultValue="De Oever Handtekeningen"/>
-  <Description DefaultValue="Voeg je handtekening van De Oever toe aan je e-mail en controleer ze voor je verzendt."/>
+  <Description DefaultValue="Voeg een handtekening van De Oever toe aan je e-mail, afspraak of uitnodiging."/>
   <IconUrl DefaultValue="https://b1ts-admin.github.io/Outlook-Signature-De-Oever/assets/icon-64.png"/>
   <HighResolutionIconUrl DefaultValue="https://b1ts-admin.github.io/Outlook-Signature-De-Oever/assets/icon-128.png"/>
   <SupportUrl DefaultValue="https://b1ts-admin.github.io/Outlook-Signature-De-Oever/"/>
@@ -24,7 +24,10 @@
     </Form>
   </FormSettings>
   <Permissions>ReadWriteItem</Permissions>
-  <Rule xsi:type="ItemIs" ItemType="Message" FormType="Edit"/>
+  <Rule xsi:type="RuleCollection" Mode="Or">
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Edit"/>
+    <Rule xsi:type="ItemIs" ItemType="Appointment" FormType="Edit"/>
+  </Rule>
   <DisableEntityHighlighting>true</DisableEntityHighlighting>
 
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
@@ -38,6 +41,26 @@
               <Group id="DeOever.Signatures">
                 <Label resid="Group.Label"/>
                 <Control xsi:type="Button" id="DeOever.OpenPane">
+                  <Label resid="Pane.Label"/>
+                  <Supertip>
+                    <Title resid="Pane.Label"/>
+                    <Description resid="Pane.Description"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16"/>
+                    <bt:Image size="32" resid="Icon.32"/>
+                    <bt:Image size="80" resid="Icon.80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane"><SourceLocation resid="Pane.Url"/></Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+          <ExtensionPoint xsi:type="AppointmentOrganizerCommandSurface">
+            <OfficeTab id="TabDefault">
+              <Group id="DeOever.CalendarSignatures">
+                <Label resid="Group.Label"/>
+                <Control xsi:type="Button" id="DeOever.CalendarPane">
                   <Label resid="Pane.Label"/>
                   <Supertip>
                     <Title resid="Pane.Label"/>
@@ -82,12 +105,33 @@
         <Host xsi:type="MailHost">
           <Runtimes><Runtime resid="Events.Html"><Override type="javascript" resid="Events.Js"/></Runtime></Runtimes>
           <DesktopFormFactor>
+            <SupportsSharedFolders>true</SupportsSharedFolders>
             <FunctionFile resid="Commands.Url"/>
             <ExtensionPoint xsi:type="MessageComposeCommandSurface">
               <OfficeTab id="TabDefault">
                 <Group id="DeOever.Signatures">
                   <Label resid="Group.Label"/>
                   <Control xsi:type="Button" id="DeOever.OpenPane">
+                    <Label resid="Pane.Label"/>
+                    <Supertip>
+                      <Title resid="Pane.Label"/>
+                      <Description resid="Pane.Description"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="Icon.16"/>
+                      <bt:Image size="32" resid="Icon.32"/>
+                      <bt:Image size="80" resid="Icon.80"/>
+                    </Icon>
+                    <Action xsi:type="ShowTaskpane"><SourceLocation resid="Pane.Url"/></Action>
+                  </Control>
+                </Group>
+              </OfficeTab>
+            </ExtensionPoint>
+            <ExtensionPoint xsi:type="AppointmentOrganizerCommandSurface">
+              <OfficeTab id="TabDefault">
+                <Group id="DeOever.CalendarSignatures">
+                  <Label resid="Group.Label"/>
+                  <Control xsi:type="Button" id="DeOever.CalendarPane">
                     <Label resid="Pane.Label"/>
                     <Supertip>
                       <Title resid="Pane.Label"/>

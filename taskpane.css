@@ -109,6 +109,64 @@ h2 {
   font-weight: 600;
   padding: 0.6rem;
 }
+#signers {
+  margin-bottom: 1.15rem;
+}
+#signer-heading {
+  line-height: 1.4;
+  margin-bottom: 0.6rem;
+}
+.signer-options {
+  display: grid;
+  gap: 0.45rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.signer-options button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: center;
+  padding: 0.58rem 0.72rem;
+  text-align: left;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+.signer-options button[aria-pressed='true'] {
+  border-color: var(--blue);
+  background: var(--pale);
+}
+.signer-options button:hover {
+  border-color: var(--blue);
+}
+.signer-options .radio {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+.signer-options [aria-pressed='true'] .radio {
+  border: 0.32rem solid var(--blue);
+}
+.signer-name {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+#personal-warning,
+#calendar-tip {
+  line-height: 1.5;
+  color: var(--muted);
+  font-size: 0.83rem;
+  margin-top: 0.6rem;
+}
+#calendar-tip {
+  margin-bottom: 0.8rem;
+  padding-left: 0.7rem;
+  border-left: 3px solid var(--blue);
+}
 .options {
   width: 100%;
 }
