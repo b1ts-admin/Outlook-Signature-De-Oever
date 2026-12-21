@@ -13,7 +13,8 @@
     "outlook.office365.com",
     "outlook.cloud.microsoft",
     "bookings.microsoft.com",
-    "book.ms"
+    "book.ms",
+    "bookings.cloud.microsoft"
   ],
   "HELPDESK_EMAIL": "icthelpdesk@deoever.be",
   "SEND_VALIDATION_ENABLED": true,
